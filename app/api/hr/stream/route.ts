@@ -14,6 +14,7 @@ import {
 import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { chooseAgent, type AgentId } from "@/lib/agentRouter";
+import { requireAccessOrCredit } from "@/lib/requireAccess";
 
 // Node runtime: more reliable for OpenAI streaming than Edge (avoids timeout/parsing issues)
 export const runtime = "nodejs";
@@ -84,6 +85,9 @@ export async function POST(req: NextRequest) {
     const message = e instanceof z.ZodError ? e.errors.map((x) => x.message).join("; ") : "Invalid request body";
     return NextResponse.json({ error: message }, { status: 400 });
   }
+
+  const access = await requireAccessOrCredit(req);
+  if (access instanceof NextResponse) return access;
 
   const apiKey = getOpenAIApiKey();
   const model = getOpenAIModel("gpt-4o");

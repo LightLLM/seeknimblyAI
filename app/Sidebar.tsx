@@ -74,7 +74,7 @@ export function Sidebar({
                       }}
                       className={`w-full text-left px-3 py-2.5 rounded-lg text-[13px] truncate transition-colors ${
                         activeId === chat.id
-                          ? "bg-[var(--surface-hover)] text-[var(--text)]"
+                          ? "bg-[var(--brand-light)] text-[var(--brand-navy)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
                       }`}
                     >
