@@ -23,15 +23,25 @@ Callback URLs to register with each IdP:
 
 ## What AI models / providers we use
 
-**Chat window:** users pick a model from the header dropdown (`GET /api/ai/models`). Selection is sent as `model` on `/api/agents/*/stream` and `/api/hr/stream`.
+**Chat window:** users pick a **key source** (Seeknimbly models vs bring-your-own) and a model from the header (`GET /api/ai/models`, `GET/PUT /api/ai/settings`). Selection is sent as `model` on `/api/agents/*/stream` and `/api/hr/stream`.
+
+### Platform vs bring-your-own key (BYOK)
+
+| Mode | Who pays inference | Credits | Where to configure |
+|---|---|---|---|
+| **Seeknimbly models** (`platform`) | Platform env keys | 1 credit / request | Admin: `OPENAI_API_KEY` / `OPENROUTER_API_KEY` |
+| **Bring your own key** (`byok`) | User’s OpenAI, OpenRouter, or self-hosted endpoint | No credit burn | Chat header → key source panel |
+
+Self-hosted (Nebius / Nscale / RunPod / Lambda / vLLM): provider `openai_compatible` + base URL + API key + deploy model name. Keys are encrypted at rest (`BYOK_ENCRYPTION_KEY` or `NEXTAUTH_SECRET`); the API never returns the raw key—only a `••••last4` hint. Run `supabase/user_ai_settings.sql` in Supabase.
 
 **Catalog (`lib/ai/modelCatalog.ts`):**
 
 | Kind | Examples | Needs |
 |---|---|---|
-| Proprietary | GPT-4o, GPT-4o mini | `OPENAI_API_KEY` |
-| Proprietary (via OpenRouter) | Claude Sonnet | `OPENROUTER_API_KEY` |
-| **Open-weights** | Llama 3.3 70B, Llama 3.1 8B, Mistral Small, Qwen 2.5 72B, DeepSeek V3, Gemma 2 27B, Phi-4 | `OPENROUTER_API_KEY` |
+| Proprietary | GPT-4o, GPT-4o mini | `OPENAI_API_KEY` **or** user OpenAI BYOK |
+| Proprietary (via OpenRouter) | Claude Sonnet | `OPENROUTER_API_KEY` **or** user OpenRouter BYOK |
+| **Open-weights** | Llama 3.3 70B, Llama 3.1 8B, Mistral Small, Qwen 2.5 72B, DeepSeek V3, Gemma 2 27B, Phi-4 | `OPENROUTER_API_KEY` **or** user OpenRouter / self-hosted BYOK |
+| **My self-hosted model** | `custom-self-hosted` | User BYOK `openai_compatible` base URL + model name |
 
 Unavailable options appear disabled in the UI with a short reason (no secrets exposed).
 
@@ -59,5 +69,6 @@ Engineering tests: `lib/auth/oauthCredits.test.ts`, `lib/workflow.test.ts`.
 - Supabase `accounts` — credits  
 - Supabase `trial_signups` — magic-link tokens  
 - Supabase `subscriptions` — Stripe  
+- Supabase `user_ai_settings` — platform vs BYOK mode + encrypted user keys  
 
 Without Supabase, in-memory maps are used for local/demo only.

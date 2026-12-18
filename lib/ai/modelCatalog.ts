@@ -2,13 +2,15 @@
  * User-selectable chat models.
  * Open-weights models are served via OpenRouter (OpenAI-compatible).
  * Proprietary models use their native provider when configured.
+ * BYOK / self-hosted unlocks catalog options with the user's own key.
  */
 import type { AiProviderId } from "@/lib/ai/provider";
 import { resolveAiProvider } from "@/lib/ai/provider";
 import { getOpenAIApiKey } from "@/lib/openai";
 import { CHAT_DEFAULT_MODEL } from "@/lib/ai/chatModel";
+import type { ByokProvider, UserAiCredentials } from "@/lib/ai/userAiSettings";
 
-export type ModelLicense = "open-weights" | "proprietary";
+export type ModelLicense = "open-weights" | "proprietary" | "custom";
 
 export type ChatModelOption = {
   /** Stable id for the UI / request body */
@@ -16,7 +18,7 @@ export type ChatModelOption = {
   label: string;
   description: string;
   /** Provider that must be configured for this option */
-  provider: AiProviderId;
+  provider: AiProviderId | "openai_compatible";
   /** Model string sent to the API */
   apiModel: string;
   license: ModelLicense;
@@ -116,33 +118,79 @@ export const CHAT_MODEL_CATALOG: ChatModelOption[] = [
     license: "open-weights",
     openSource: true,
   },
+  {
+    id: "custom-self-hosted",
+    label: "My self-hosted model",
+    description: "Your Nebius / Nscale / RunPod / Lambda (or any OpenAI-compatible) endpoint",
+    provider: "openai_compatible",
+    apiModel: "custom",
+    license: "custom",
+    openSource: true,
+  },
 ];
 
-function providerConfigured(provider: AiProviderId): boolean {
+function platformProviderConfigured(provider: ChatModelOption["provider"]): boolean {
+  if (provider === "openai_compatible") return false;
   if (provider === "openai") return !!getOpenAIApiKey() || !!resolveAiProvider("openai");
-  return !!resolveAiProvider(provider);
+  return !!resolveAiProvider(provider as AiProviderId);
+}
+
+function byokUnlocksOption(option: ChatModelOption, creds: UserAiCredentials): boolean {
+  if (creds.mode !== "byok" || !creds.apiKey || !creds.provider) return false;
+  const p: ByokProvider = creds.provider;
+  if (option.id === "custom-self-hosted") {
+    return p === "openai_compatible" && !!creds.baseUrl && !!creds.customModel?.trim();
+  }
+  // Self-hosted users pick "My self-hosted model" only (deploy name lives in settings).
+  if (p === "openai_compatible") return false;
+  if (p === "openai") return option.provider === "openai";
+  if (p === "openrouter") return option.provider === "openrouter";
+  return false;
 }
 
 export type ChatModelAvailability = ChatModelOption & {
   available: boolean;
   reason?: string;
+  /** How this option would be billed if selected */
+  billing?: "platform" | "byok";
 };
 
-/** Full catalog with availability based on configured API keys (no secrets). */
-export function listChatModelsForUser(): ChatModelAvailability[] {
+export type ListModelsContext = {
+  creds?: UserAiCredentials | null;
+};
+
+/** Full catalog with availability based on platform env and optional BYOK. */
+export function listChatModelsForUser(ctx?: ListModelsContext): ChatModelAvailability[] {
+  const creds = ctx?.creds ?? null;
   return CHAT_MODEL_CATALOG.map((opt) => {
-    const available = providerConfigured(opt.provider);
-    return {
-      ...opt,
-      available,
-      reason: available
-        ? undefined
-        : opt.provider === "openrouter"
-          ? "Requires OPENROUTER_API_KEY"
-          : opt.provider === "openai"
-            ? "Requires OPENAI_API_KEY"
-            : `Requires ${opt.provider} credentials`,
-    };
+    const platformOk = platformProviderConfigured(opt.provider);
+    const byokOk = creds ? byokUnlocksOption(opt, creds) : false;
+
+    if (opt.id === "custom-self-hosted") {
+      return {
+        ...opt,
+        available: byokOk,
+        billing: byokOk ? "byok" : undefined,
+        reason: byokOk
+          ? undefined
+          : "Add your self-hosted base URL, API key, and model name under Bring your own key",
+      };
+    }
+
+    if (platformOk) {
+      return { ...opt, available: true, billing: "platform" as const };
+    }
+    if (byokOk) {
+      return { ...opt, available: true, billing: "byok" as const };
+    }
+
+    let reason: string;
+    if (opt.provider === "openrouter") reason = "Requires OPENROUTER_API_KEY or your OpenRouter key";
+    else if (opt.provider === "openai") reason = "Requires OPENAI_API_KEY or your OpenAI key";
+    else if (opt.provider === "openai_compatible") reason = "Requires bring-your-own self-hosted endpoint";
+    else reason = `Requires ${opt.provider} credentials`;
+
+    return { ...opt, available: false, reason };
   });
 }
 
@@ -155,31 +203,48 @@ export type ResolvedUserChatModel = {
   option: ChatModelOption;
   available: boolean;
   source: "user" | "default";
+  billing: "platform" | "byok";
 };
 
 /**
  * Resolve a user-selected model id against the catalog.
  * Falls back to the first available option, then catalog default gpt-4o.
  */
-export function resolveUserChatModel(requestedId?: string | null): ResolvedUserChatModel {
+export function resolveUserChatModel(
+  requestedId?: string | null,
+  ctx?: ListModelsContext
+): ResolvedUserChatModel {
+  const list = listChatModelsForUser(ctx);
   const requested = getChatModelOption(requestedId ?? undefined);
   if (requested) {
+    const row = list.find((m) => m.id === requested.id);
+    const byok =
+      ctx?.creds?.mode === "byok" && ctx.creds.apiKey
+        ? byokUnlocksOption(requested, ctx.creds)
+        : false;
     return {
       option: requested,
-      available: providerConfigured(requested.provider),
+      available: !!row?.available,
       source: "user",
+      billing: byok ? "byok" : "platform",
     };
   }
 
-  const available = listChatModelsForUser().filter((m) => m.available);
+  const available = list.filter((m) => m.available && m.id !== "custom-self-hosted");
   const fallback =
     available.find((m) => m.apiModel === CHAT_DEFAULT_MODEL || m.id === CHAT_DEFAULT_MODEL) ||
     available[0] ||
     CHAT_MODEL_CATALOG[0];
 
+  const byok =
+    ctx?.creds?.mode === "byok" && ctx.creds.apiKey
+      ? byokUnlocksOption(fallback, ctx.creds)
+      : false;
+
   return {
     option: fallback,
-    available: providerConfigured(fallback.provider),
+    available: platformProviderConfigured(fallback.provider) || byok,
     source: "default",
+    billing: byok ? "byok" : "platform",
   };
 }

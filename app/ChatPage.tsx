@@ -15,6 +15,7 @@ import {
   type ChatAgentTag,
 } from "@/lib/storage";
 import { Sidebar } from "./Sidebar";
+import { AiKeySettings } from "./AiKeySettings";
 import { AGENTS_META, agentLabel } from "@/lib/agents/meta";
 
 const MAX_MESSAGE_LENGTH = 8000;
@@ -75,8 +76,10 @@ export function ChatPage() {
       openSource: boolean;
       available: boolean;
       description?: string;
+      billing?: string;
     }>
   >([]);
+  const [keyMode, setKeyMode] = useState<"platform" | "byok">("platform");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,19 +97,33 @@ export function ChatPage() {
     if (window.matchMedia("(min-width: 768px)").matches) setSidebarOpen(true);
   }, []);
 
-  useEffect(() => {
+  const refreshModels = useCallback(() => {
     fetch("/api/ai/models")
       .then((r) => r.json())
       .then((data) => {
         const models = Array.isArray(data?.models) ? data.models : [];
         setModelOptions(models);
-        const preferred =
-          models.find((m: { id: string; available: boolean }) => m.id === "gpt-4o" && m.available) ||
-          models.find((m: { id: string; available: boolean }) => m.available);
-        if (preferred?.id) setChatModelId(preferred.id);
+        if (data?.mode === "platform" || data?.mode === "byok") setKeyMode(data.mode);
+        setChatModelId((current) => {
+          const stillOk = models.find(
+            (m: { id: string; available: boolean }) => m.id === current && m.available
+          );
+          if (stillOk) return current;
+          const preferred =
+            models.find((m: { id: string; available: boolean }) => m.id === "gpt-4o" && m.available) ||
+            models.find(
+              (m: { id: string; available: boolean }) => m.id === "custom-self-hosted" && m.available
+            ) ||
+            models.find((m: { id: string; available: boolean }) => m.available);
+          return preferred?.id || current;
+        });
       })
       .catch(() => setModelOptions([]));
   }, []);
+
+  useEffect(() => {
+    refreshModels();
+  }, [refreshModels]);
 
   /** Close the mobile drawer only — never collapse the desktop sidebar on New chat / select. */
   const closeMobileSidebar = () => {
@@ -636,6 +653,7 @@ export function ChatPage() {
             <h1 className="text-[17px] font-semibold tracking-tight text-[var(--text)] truncate flex-1">
               {currentTitle}
             </h1>
+            <AiKeySettings onChanged={refreshModels} />
             <select
               aria-label="AI model"
               value={chatModelId}
@@ -676,15 +694,17 @@ export function ChatPage() {
                   Ask anything — recruiting, onboarding, training, compliance, or growing Seeknimbly itself. We’ll suggest the right agent; you approve before it acts.
                 </p>
                 <p className="mt-2 text-[var(--text-tertiary)] text-[13px]">
-                  Model: {modelOptions.find((m) => m.id === chatModelId)?.label || chatModelId}
+                  {keyMode === "byok" ? "Your key" : "Seeknimbly"} · Model:{" "}
+                  {modelOptions.find((m) => m.id === chatModelId)?.label || chatModelId}
                   {modelOptions.find((m) => m.id === chatModelId)?.openSource ? " (open-weights)" : ""} · Jurisdiction:{" "}
                   {jurisdiction}
                 </p>
                 {modelOptions.length > 0 && !modelOptions.some((m) => m.available) && (
                   <p className="mt-3 text-[12px] text-[var(--text-tertiary)] max-w-md leading-relaxed">
-                    No AI keys are configured yet. Set <code className="text-[11px]">OPENAI_API_KEY</code> for GPT
-                    models, and <code className="text-[11px]">OPENROUTER_API_KEY</code> to unlock open-weights
-                    options (Llama, Mistral, Qwen, DeepSeek, and more).
+                    No models available yet. Use <span className="font-medium">Seeknimbly</span> in the header to
+                    bring your own OpenAI / OpenRouter / self-hosted key, or ask an admin to set{" "}
+                    <code className="text-[11px]">OPENAI_API_KEY</code> /{" "}
+                    <code className="text-[11px]">OPENROUTER_API_KEY</code>.
                   </p>
                 )}
                 <p className="mt-6 text-[12px] font-medium uppercase tracking-wider text-[var(--text-tertiary)] mb-3">
