@@ -112,6 +112,7 @@ export async function POST(req: NextRequest) {
   const inference = await requireChatInference(req, body.model);
   if (inference instanceof NextResponse) return inference;
   const { client: openaiClient, model, provider: chatProvider } = inference.bundle;
+  const modelLabel = inference.resolved.option.label;
 
   record(key);
 
@@ -216,7 +217,7 @@ export async function POST(req: NextRequest) {
               streamLine({
                 type: "step",
                 id: "model",
-                label: `Running ${resolved.option.label}…`,
+                label: `Running ${modelLabel}…`,
                 status: "active",
               })
             )
@@ -243,7 +244,7 @@ export async function POST(req: NextRequest) {
             }
           }
           controller.enqueue(
-            encoder.encode(streamLine({ type: "step", id: "model", label: resolved.option.label, status: "done" }))
+            encoder.encode(streamLine({ type: "step", id: "model", label: modelLabel, status: "done" }))
           );
           sendDone(accumulatedText.trim() || "No response.");
           return;
