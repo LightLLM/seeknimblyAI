@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
         <p>Hi,</p>
         <p>Confirm your corporate email to unlock <strong>${FREE_TRIAL_CREDITS.toLocaleString()} free credits</strong> and start testing Seeknimbly AI.</p>
         <p><strong>Organization:</strong> ${companyName}<br/><strong>Phone:</strong> ${phone}</p>
-        <p><a href="${magicLink}" style="color: #0F3D2E; font-weight: 600;">Verify email &amp; start testing →</a></p>
+        <p><a href="${magicLink}" style="color: #0056B3; font-weight: 600;">Verify email &amp; start testing →</a></p>
         <p style="color:#666;font-size:13px;">Or paste this link: ${magicLink}</p>
         <p>This link expires in 24 hours and can only be used once. No credit card required until your free credits are used.</p>
         <p>If you didn’t request this, you can ignore this email.</p>

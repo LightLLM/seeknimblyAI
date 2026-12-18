@@ -8,17 +8,23 @@ const GOOGLE_FONTS = `
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,800;1,9..144,500;1,9..144,700&family=Manrope:wght@400;500;600;700&display=swap');
 `;
 
+/** Brand palette — mirrors CSS tokens in globals.css / seeknimbly.com blue-and-white. */
 const C = {
-  green: "#0F3D2E",
-  greenDeep: "#0A2F24",
-  greenSoft: "#1A5240",
-  mint: "#F3F6F4",
-  mintAlt: "#E8EEEA",
+  primary: "#007BFF",
+  secondary: "#0056B3",
+  deep: "#003B73",
+  navy: "#002244",
+  bright: "#3399FF",
+  sky: "#66B2FF",
+  light: "#E6F2FF",
+  bg: "#FFFFFF",
+  bgAlt: "#F0F7FF",
   white: "#FFFFFF",
-  ink: "#12201A",
-  muted: "#5B6B63",
-  line: "#D5DFD9",
-  soft: "#EEF3F0",
+  ink: "#102A43",
+  muted: "#64748B",
+  line: "#D6E4F0",
+  soft: "#E6F2FF",
+  success: "#27865B",
 };
 
 const FEATURES = [
@@ -123,9 +129,10 @@ const LANDING_CSS = `
   .sn-btn { transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease; }
   .sn-btn:hover { transform: translateY(-1px); }
   .sn-card { transition: transform 0.25s ease, box-shadow 0.25s ease; }
-  .sn-card:hover { transform: translateY(-3px); box-shadow: 0 16px 40px rgba(15,61,46,0.08); }
+  .sn-card:hover { transform: translateY(-3px); box-shadow: 0 16px 40px rgba(0,34,68,0.08); }
   .sn-nav a { transition: color 0.2s ease; }
-  .sn-nav a:hover { color: ${C.green} !important; }
+  .sn-nav a:hover { color: ${C.secondary} !important; }
+  .sn-btn-primary:hover { background: ${C.deep} !important; border-color: ${C.deep} !important; }
   @media (max-width: 900px) {
     .sn-hero-grid { grid-template-columns: 1fr !important; gap: 40px !important; }
     .sn-features { grid-template-columns: 1fr !important; }
@@ -226,10 +233,10 @@ export function LandingPage() {
     fontSize: 14,
     fontWeight: 700,
     color: C.white,
-    background: C.green,
+    background: C.secondary,
     padding: "13px 22px",
     borderRadius: 6,
-    border: `1.5px solid ${C.green}`,
+    border: `1.5px solid ${C.secondary}`,
     cursor: "pointer",
     textDecoration: "none",
     display: "inline-flex",
@@ -241,11 +248,11 @@ export function LandingPage() {
     fontFamily: "'Manrope', sans-serif",
     fontSize: 14,
     fontWeight: 600,
-    color: C.green,
+    color: C.secondary,
     background: C.white,
     padding: "13px 22px",
     borderRadius: 6,
-    border: `1.5px solid ${C.line}`,
+    border: `1.5px solid ${C.primary}`,
     cursor: "pointer",
     textDecoration: "none",
     display: "inline-flex",
@@ -283,9 +290,19 @@ export function LandingPage() {
             gap: 24,
           }}
         >
-          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 700, fontSize: 20, color: C.green, letterSpacing: "-0.02em" }}>
-            Seeknimbly <span style={{ fontWeight: 500 }}>AI</span>
-          </div>
+          <a href="/" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/seeknimbly-logo.png"
+              alt="Seeknimbly"
+              width={36}
+              height={36}
+              style={{ width: 36, height: 36, borderRadius: 8, objectFit: "cover" }}
+            />
+            <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 700, fontSize: 20, color: C.navy, letterSpacing: "-0.02em" }}>
+              Seeknimbly <span style={{ fontWeight: 500 }}>AI</span>
+            </span>
+          </a>
           <div className="sn-nav-links" style={{ display: "flex", gap: 28, alignItems: "center" }}>
             {[
               ["Products", "#products"],
@@ -293,15 +310,15 @@ export function LandingPage() {
               ["Trust", "#trust"],
               ["Pricing", "#pricing"],
             ].map(([label, href]) => (
-              <a key={label} href={href} style={{ fontSize: 14, color: C.muted, textDecoration: "none", fontWeight: 500 }}>
+              <a key={label} href={href} style={{ fontSize: 14, color: C.navy, textDecoration: "none", fontWeight: 500 }}>
                 {label}
               </a>
             ))}
-            <Link href="/login" style={{ fontSize: 14, color: C.muted, textDecoration: "none", fontWeight: 500 }}>
+            <Link href="/login" style={{ fontSize: 14, color: C.navy, textDecoration: "none", fontWeight: 500 }}>
               Sign in
             </Link>
           </div>
-          <button type="button" className="sn-btn" onClick={openTrial} style={{ ...primaryBtn, padding: "10px 16px" }}>
+          <button type="button" className="sn-btn sn-btn-primary" onClick={openTrial} style={{ ...primaryBtn, padding: "10px 16px" }}>
             Start free
           </button>
         </div>
@@ -310,7 +327,7 @@ export function LandingPage() {
       <section
         style={{
           padding: "120px 28px 72px",
-          background: `radial-gradient(1200px 480px at 80% -10%, ${C.mint} 0%, ${C.white} 55%)`,
+          background: "linear-gradient(135deg, #FFFFFF 0%, #F0F7FF 50%, #E6F2FF 100%)",
         }}
       >
         <div className="sn-hero-grid" style={{ maxWidth: 1120, margin: "0 auto", display: "grid", gridTemplateColumns: "1.05fr 0.95fr", gap: 56, alignItems: "center" }}>
@@ -321,7 +338,7 @@ export function LandingPage() {
                 fontWeight: 700,
                 letterSpacing: "0.14em",
                 textTransform: "uppercase",
-                color: C.greenSoft,
+                color: C.secondary,
                 marginBottom: 18,
               }}
             >
@@ -334,19 +351,19 @@ export function LandingPage() {
                 fontWeight: 800,
                 lineHeight: 1.05,
                 letterSpacing: "-0.03em",
-                color: C.ink,
+                color: C.navy,
                 marginBottom: 20,
               }}
             >
               Put your HR operations{" "}
-              <em style={{ fontStyle: "italic", fontWeight: 500, color: C.green }}>on autopilot.</em>
+              <em style={{ fontStyle: "italic", fontWeight: 500, color: C.primary }}>on autopilot.</em>
             </h1>
             <p style={{ fontSize: 17, lineHeight: 1.65, color: C.muted, maxWidth: 480, marginBottom: 28 }}>
               AI-powered HR for payroll, compliance, and benefits — overseen by people. Verify your corporate email,
               get {FREE_TRIAL_CREDITS.toLocaleString()} free credits, and start testing with no card required.
             </p>
             <div className="sn-cta-row" style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 18 }}>
-              <button type="button" className="sn-btn" onClick={openTrial} style={primaryBtn}>
+              <button type="button" className="sn-btn sn-btn-primary" onClick={openTrial} style={primaryBtn}>
                 Start free — {FREE_TRIAL_CREDITS.toLocaleString()} credits
               </button>
               <a href="#solutions" className="sn-btn" style={secondaryBtn}>
@@ -354,7 +371,7 @@ export function LandingPage() {
               </a>
             </div>
             {submitted && (
-              <p role="status" style={{ fontSize: 14, color: C.green, fontWeight: 600 }}>
+              <p role="status" style={{ fontSize: 14, color: C.secondary, fontWeight: 600 }}>
                 Check your corporate inbox to verify your email and unlock your credits.
               </p>
             )}
@@ -407,7 +424,7 @@ export function LandingPage() {
                   padding: "28px 24px",
                 }}
               >
-                <div style={{ color: C.green, marginBottom: 16 }}>{f.icon}</div>
+                <div style={{ color: C.primary, marginBottom: 16 }}>{f.icon}</div>
                 <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 8, color: C.ink }}>{f.title}</h3>
                 <p style={{ fontSize: 14, lineHeight: 1.6, color: C.muted }}>{f.desc}</p>
               </div>
@@ -416,7 +433,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="solutions" style={{ background: C.green, color: C.white, padding: "88px 28px" }}>
+      <section id="solutions" style={{ background: "linear-gradient(135deg, #002244, #003B73)", color: C.white, padding: "88px 28px" }}>
         <div style={{ maxWidth: 1120, margin: "0 auto" }}>
           <h2
             style={{
@@ -469,20 +486,20 @@ export function LandingPage() {
               <div
                 key={r.code}
                 style={{
-                  background: C.mint,
+                  background: C.bgAlt,
                   border: `1px solid ${C.line}`,
                   borderRadius: 16,
                   padding: "36px 32px",
                 }}
               >
-                <div style={{ fontFamily: "'Fraunces', serif", fontSize: 48, fontWeight: 700, color: C.green, marginBottom: 8 }}>
+                <div style={{ fontFamily: "'Fraunces', serif", fontSize: 48, fontWeight: 700, color: C.deep, marginBottom: 8 }}>
                   {r.code}
                 </div>
                 <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 16 }}>{r.name}</div>
                 <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
                   {r.points.map((p) => (
                     <li key={p} style={{ fontSize: 14, color: C.muted, display: "flex", gap: 8 }}>
-                      <span style={{ color: C.green }}>✓</span> {p}
+                      <span style={{ color: C.primary }}>✓</span> {p}
                     </li>
                   ))}
                 </ul>
@@ -492,7 +509,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="pricing" style={{ padding: "88px 28px", background: C.mint }}>
+      <section id="pricing" style={{ padding: "88px 28px", background: C.bgAlt }}>
         <div style={{ maxWidth: 960, margin: "0 auto" }}>
           <h2
             style={{
@@ -514,12 +531,12 @@ export function LandingPage() {
               <div
                 key={plan.name}
                 style={{
-                  background: plan.highlight ? C.green : C.white,
+                  background: plan.highlight ? C.deep : C.white,
                   color: plan.highlight ? C.white : C.ink,
                   borderRadius: 16,
                   padding: "36px 32px",
-                  border: plan.highlight ? `1px solid ${C.green}` : `1px solid ${C.line}`,
-                  boxShadow: plan.highlight ? "0 20px 48px rgba(15,61,46,0.22)" : "none",
+                  border: plan.highlight ? `1px solid ${C.deep}` : `1px solid ${C.line}`,
+                  boxShadow: plan.highlight ? "0 20px 48px rgba(0,34,68,0.22)" : "none",
                 }}
               >
                 <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.7, marginBottom: 10 }}>
@@ -544,9 +561,9 @@ export function LandingPage() {
                   style={{
                     ...primaryBtn,
                     width: "100%",
-                    background: plan.highlight ? C.white : C.green,
-                    color: plan.highlight ? C.green : C.white,
-                    borderColor: plan.highlight ? C.white : C.green,
+                    background: plan.highlight ? C.white : C.secondary,
+                    color: plan.highlight ? C.deep : C.white,
+                    borderColor: plan.highlight ? C.white : C.secondary,
                   }}
                 >
                   Get started
@@ -571,12 +588,12 @@ export function LandingPage() {
         >
           More time for your business. Less time managing HR.
         </h2>
-        <button type="button" className="sn-btn" onClick={openTrial} style={{ ...primaryBtn, padding: "15px 28px", fontSize: 15 }}>
+        <button type="button" className="sn-btn sn-btn-primary" onClick={openTrial} style={{ ...primaryBtn, padding: "15px 28px", fontSize: 15 }}>
           Get {FREE_TRIAL_CREDITS.toLocaleString()} free credits
         </button>
       </section>
 
-      <footer style={{ borderTop: `1px solid ${C.line}`, padding: "40px 28px 48px", background: C.white }}>
+      <footer style={{ padding: "48px 28px", background: C.navy, color: C.white }}>
         <div
           style={{
             maxWidth: 1120,
@@ -589,17 +606,23 @@ export function LandingPage() {
           }}
         >
           <div>
-            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 700, fontSize: 18, color: C.green, marginBottom: 8 }}>
-              Seeknimbly AI
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/seeknimbly-logo.png" alt="" width={32} height={32} style={{ width: 32, height: 32, borderRadius: 6 }} />
+              <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 700, fontSize: 18, color: C.white }}>
+                Seeknimbly AI
+              </div>
             </div>
-            <p style={{ fontSize: 14, color: C.muted, maxWidth: 320, lineHeight: 1.55 }}>
+            <p style={{ fontSize: 14, color: "rgba(255,255,255,0.72)", maxWidth: 320, lineHeight: 1.55 }}>
               Human expertise + intelligent HR operations for teams across America and Canada.
             </p>
           </div>
-          <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7 }}>
+          <div style={{ fontSize: 13, color: "rgba(255,255,255,0.72)", lineHeight: 1.7 }}>
             British Columbia, Canada
             <br />
-            hello@seeknimbly.ai
+            <a href="mailto:hello@seeknimbly.ai" style={{ color: C.sky, textDecoration: "none" }}>
+              hello@seeknimbly.ai
+            </a>
           </div>
         </div>
       </footer>
@@ -614,7 +637,7 @@ export function LandingPage() {
             alignItems: "center",
             justifyContent: "center",
             padding: 16,
-            background: "rgba(10, 47, 36, 0.55)",
+            background: "rgba(0, 34, 68, 0.55)",
           }}
           aria-modal="true"
           role="dialog"
@@ -715,7 +738,7 @@ export function LandingPage() {
                   {error}
                 </p>
               )}
-              <button type="submit" className="sn-btn" disabled={loading} style={{ ...primaryBtn, width: "100%", opacity: loading ? 0.75 : 1 }}>
+              <button type="submit" className="sn-btn sn-btn-primary" disabled={loading} style={{ ...primaryBtn, width: "100%", opacity: loading ? 0.75 : 1 }}>
                 {loading ? "Sending verification…" : "Verify email & start testing"}
               </button>
             </form>
