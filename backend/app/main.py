@@ -11,6 +11,7 @@ from app.api.v1 import (
     citations,
     comparisons,
     coverage,
+    enterprise,
     feedback,
     health,
     jurisdictions,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     application.include_router(coverage.router, prefix=prefix)
     application.include_router(feedback.router, prefix=prefix)
     application.include_router(privacy.router, prefix=prefix)
+    application.include_router(enterprise.router, prefix=prefix)
 
     return application
 
