@@ -408,16 +408,17 @@ export function LandingPage() {
               <em style={{ fontStyle: "italic", fontWeight: 500, color: C.primary }}>on autopilot.</em>
             </h1>
             <p style={{ fontSize: 17, lineHeight: 1.65, color: C.muted, maxWidth: 480, marginBottom: 28 }}>
-              AI-powered HR for payroll, compliance, and benefits — overseen by people. Verify your corporate email,
-              get {FREE_TRIAL_CREDITS.toLocaleString()} free credits, and start testing with no card required.
+              AI-powered HR for payroll, compliance, and benefits — overseen by people. Start with{" "}
+              {FREE_TRIAL_CREDITS.toLocaleString()} free credits via Google, Microsoft, or corporate email — no card
+              required.
             </p>
             <div className="sn-cta-row" style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 18 }}>
               <button type="button" className="sn-btn sn-btn-primary" onClick={openTrial} style={primaryBtn}>
                 Start free — {FREE_TRIAL_CREDITS.toLocaleString()} credits
               </button>
-              <a href="#solutions" className="sn-btn" style={secondaryBtn}>
-                Explore workspace
-              </a>
+              <Link href="/login" className="sn-btn" style={secondaryBtn}>
+                Sign in with Google / Microsoft
+              </Link>
             </div>
             {submitted && (
               <div role="status" style={{ fontSize: 14, color: C.secondary, fontWeight: 600 }}>
