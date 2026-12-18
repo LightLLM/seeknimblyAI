@@ -32,3 +32,11 @@ yarn-error.log*
 *.swo
 install.log
 .vercel
+
+# Python backend
+backend/.venv/
+backend/**/__pycache__/
+backend/**/*.egg-info/
+backend/.pytest_cache/
+backend/.ruff_cache/
+*.pyc

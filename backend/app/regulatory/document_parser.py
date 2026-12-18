@@ -1,0 +1,1 @@
+"""Stub — regulatory pipeline module."""
