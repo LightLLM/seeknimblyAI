@@ -1,0 +1,53 @@
+# Auth providers & AI model stack
+
+**Date:** 2026-12-18 (America/Vancouver)  
+**Claim level:** Engineering. OAuth and multi-provider AI are **wired in code**; production needs client IDs and API keys in Vercel.
+
+## How people sign in (without typing email into our form)
+
+| Method | Status | Credits |
+|---|---|---|
+| Google OAuth | Code ready — set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 1,000 on first sign-in |
+| Microsoft (Entra ID / Azure AD) | Code ready — set `AZURE_AD_CLIENT_ID` / `SECRET` / `TENANT_ID` | 1,000 on first sign-in |
+| GitHub OAuth | Code ready — set `GITHUB_ID` / `GITHUB_SECRET` | 1,000 on first sign-in |
+| Corporate email magic link | Live (needs Resend domain verified) | 1,000 after verify |
+| Admin credentials | Env `AUTH_EMAIL` / `AUTH_PASSWORD` | Admin bypass |
+
+**Privacy honesty:** OAuth means users do **not** type an email into Seeknimbly’s form. The identity provider still shares an email address (or Apple-style private relay if we add Apple later) so we can attach credits. Fully anonymous access is not supported while credits are email-keyed.
+
+Callback URLs to register with each IdP:
+
+- `https://seeknimblyai.vercel.app/api/auth/callback/google`
+- `https://seeknimblyai.vercel.app/api/auth/callback/azure-ad`
+- `https://seeknimblyai.vercel.app/api/auth/callback/github`
+
+## What AI models / providers we use
+
+**Today on the chat/agent routes:** OpenAI-compatible SDK calls (default model `gpt-4o`, overridable via `OPENAI_MODEL` / `AI_MODEL`). Historical defaults also referenced `gpt-5` on non-stream HR.
+
+**Multi-provider layer (`lib/ai/provider.ts`):**
+
+| Provider | Env | Role |
+|---|---|---|
+| OpenAI | `OPENAI_API_KEY` | Direct frontier API |
+| Anthropic | `ANTHROPIC_API_KEY` | Second lab (Messages API) |
+| OpenRouter | `OPENROUTER_API_KEY` | Routes across many labs (recommended for diversity) |
+| Azure OpenAI | `AZURE_OPENAI_*` | Enterprise-hosted OpenAI models |
+
+Set `AI_PROVIDER=openrouter,anthropic,openai` (and keys for at least two) so production tests are **not** single-vendor.
+
+Inspect live config (no secrets): `GET /api/system/status`.
+
+## Credit consumption (backend)
+
+Gated routes call `requireAccessOrCredit` → `consumeCreditIfNeeded` (−1 per request for free-trial users). Exhausted users get HTTP 402 and the paywall.
+
+Engineering tests: `lib/auth/oauthCredits.test.ts`, `lib/workflow.test.ts`.
+
+## Databases
+
+- Supabase `accounts` — credits  
+- Supabase `trial_signups` — magic-link tokens  
+- Supabase `subscriptions` — Stripe  
+
+Without Supabase, in-memory maps are used for local/demo only.

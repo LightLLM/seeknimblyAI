@@ -27,6 +27,9 @@ const FREE_EMAIL_DOMAINS = new Set([
   "pm.me",
 ]);
 
+/** Reserved / non-routable TLDs that cannot receive real mail. */
+const UNDELIVERABLE_TLDS = new Set(["test", "invalid", "localhost", "example", "local"]);
+
 /**
  * Returns true when the email looks like a corporate address (not a free inbox).
  */
@@ -36,6 +39,8 @@ export function isCorporateEmail(email: string): boolean {
   if (at <= 0 || at === normalized.length - 1) return false;
   const domain = normalized.slice(at + 1);
   if (!domain.includes(".") || domain.startsWith(".") || domain.endsWith(".")) return false;
+  const tld = domain.split(".").pop() ?? "";
+  if (UNDELIVERABLE_TLDS.has(tld)) return false;
   return !FREE_EMAIL_DOMAINS.has(domain);
 }
 

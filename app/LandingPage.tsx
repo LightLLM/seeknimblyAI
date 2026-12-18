@@ -160,6 +160,7 @@ function HeroGraphic() {
 export function LandingPage() {
   const [navScrolled, setNavScrolled] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -169,11 +170,30 @@ export function LandingPage() {
   const [submitted, setSubmitted] = useState(false);
   const [localMagicLink, setLocalMagicLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactCompany, setContactCompany] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [contactLoading, setContactLoading] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactSent, setContactSent] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setNavScrolled(window.scrollY > 16);
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("contact") === "1") {
+      setContactOpen(true);
+      params.delete("contact");
+      const next = params.toString();
+      const path = next ? `${window.location.pathname}?${next}` : window.location.pathname;
+      window.history.replaceState({}, "", path);
+    }
   }, []);
 
   async function handleTrialSubmit(e: React.FormEvent) {
@@ -217,6 +237,45 @@ export function LandingPage() {
     setError(null);
     setTrialOpen(true);
   };
+
+  const openContact = () => {
+    setContactError(null);
+    setContactSent(false);
+    setContactOpen(true);
+  };
+
+  async function handleContactSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setContactError(null);
+    setContactLoading(true);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: contactName.trim(),
+          email: contactEmail.trim(),
+          company: contactCompany.trim() || undefined,
+          message: contactMessage.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setContactError(data?.error ?? "Something went wrong. Please try again.");
+        setContactLoading(false);
+        return;
+      }
+      setContactSent(true);
+      setContactName("");
+      setContactEmail("");
+      setContactCompany("");
+      setContactMessage("");
+    } catch {
+      setContactError("Something went wrong. Please try again.");
+    } finally {
+      setContactLoading(false);
+    }
+  }
 
   const primaryBtn: React.CSSProperties = {
     fontFamily: "'Manrope', sans-serif",
@@ -349,16 +408,17 @@ export function LandingPage() {
               <em style={{ fontStyle: "italic", fontWeight: 500, color: C.primary }}>on autopilot.</em>
             </h1>
             <p style={{ fontSize: 17, lineHeight: 1.65, color: C.muted, maxWidth: 480, marginBottom: 28 }}>
-              AI-powered HR for payroll, compliance, and benefits — overseen by people. Verify your corporate email,
-              get {FREE_TRIAL_CREDITS.toLocaleString()} free credits, and start testing with no card required.
+              AI-powered HR for payroll, compliance, and benefits — overseen by people. Start with{" "}
+              {FREE_TRIAL_CREDITS.toLocaleString()} free credits via Google, Microsoft, or corporate email — no card
+              required.
             </p>
             <div className="sn-cta-row" style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 18 }}>
               <button type="button" className="sn-btn sn-btn-primary" onClick={openTrial} style={primaryBtn}>
                 Start free — {FREE_TRIAL_CREDITS.toLocaleString()} credits
               </button>
-              <a href="#solutions" className="sn-btn" style={secondaryBtn}>
-                Explore workspace
-              </a>
+              <Link href="/login" className="sn-btn" style={secondaryBtn}>
+                Sign in with Google / Microsoft
+              </Link>
             </div>
             {submitted && (
               <div role="status" style={{ fontSize: 14, color: C.secondary, fontWeight: 600 }}>
@@ -563,9 +623,10 @@ export function LandingPage() {
                   ))}
                 </ul>
                 {plan.id === "enterprise" ? (
-                  <a
-                    href="mailto:hello@seeknimbly.ai?subject=Seeknimbly%20Enterprise"
+                  <button
+                    type="button"
                     className="sn-btn"
+                    onClick={openContact}
                     style={{
                       ...primaryBtn,
                       width: "100%",
@@ -575,7 +636,7 @@ export function LandingPage() {
                     }}
                   >
                     {plan.cta}
-                  </a>
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -644,12 +705,183 @@ export function LandingPage() {
           <div style={{ fontSize: 13, color: "rgba(255,255,255,0.72)", lineHeight: 1.7 }}>
             British Columbia, Canada
             <br />
-            <a href="mailto:hello@seeknimbly.ai" style={{ color: C.sky, textDecoration: "none" }}>
-              hello@seeknimbly.ai
-            </a>
+            <button
+              type="button"
+              onClick={openContact}
+              style={{
+                marginTop: 8,
+                background: "none",
+                border: "none",
+                padding: 0,
+                color: C.sky,
+                cursor: "pointer",
+                fontFamily: "'Manrope', sans-serif",
+                fontSize: 13,
+                fontWeight: 600,
+                textDecoration: "underline",
+              }}
+            >
+              Contact us
+            </button>
           </div>
         </div>
       </footer>
+
+      {contactOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 200,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+            background: "rgba(0, 34, 68, 0.55)",
+          }}
+          aria-modal="true"
+          role="dialog"
+          aria-labelledby="contact-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setContactOpen(false);
+              setContactError(null);
+            }
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 460,
+              background: C.white,
+              borderRadius: 14,
+              padding: 32,
+              border: `1px solid ${C.line}`,
+              boxShadow: "0 24px 64px rgba(15,61,46,0.2)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+              <h2 id="contact-title" style={{ fontFamily: "'Fraunces', serif", fontSize: 26, fontWeight: 700, color: C.ink }}>
+                Contact us
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setContactOpen(false);
+                  setContactError(null);
+                }}
+                style={{ padding: 8, border: "none", background: "none", cursor: "pointer", color: C.muted }}
+                aria-label="Close"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            {contactSent ? (
+              <div>
+                <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.55, marginBottom: 22 }}>
+                  Thanks — your message was sent. Our team will get back to you soon.
+                </p>
+                <button
+                  type="button"
+                  className="sn-btn sn-btn-primary"
+                  onClick={() => setContactOpen(false)}
+                  style={{ ...primaryBtn, width: "100%" }}
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <>
+                <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.55, marginBottom: 22 }}>
+                  Tell us about your team and we’ll follow up. Enterprise, partnerships, and general questions welcome.
+                </p>
+                <form onSubmit={handleContactSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div>
+                    <label htmlFor="contact-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
+                      Name
+                    </label>
+                    <input
+                      id="contact-name"
+                      name="name"
+                      type="text"
+                      autoComplete="name"
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      required
+                      disabled={contactLoading}
+                      placeholder="Alex Rivera"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-email" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
+                      Work email
+                    </label>
+                    <input
+                      id="contact-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      required
+                      disabled={contactLoading}
+                      placeholder="you@company.com"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-company" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
+                      Company <span style={{ fontWeight: 400 }}>(optional)</span>
+                    </label>
+                    <input
+                      id="contact-company"
+                      name="company"
+                      type="text"
+                      value={contactCompany}
+                      onChange={(e) => setContactCompany(e.target.value)}
+                      disabled={contactLoading}
+                      placeholder="Acme Inc."
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-message" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
+                      Message
+                    </label>
+                    <textarea
+                      id="contact-message"
+                      name="message"
+                      value={contactMessage}
+                      onChange={(e) => setContactMessage(e.target.value)}
+                      required
+                      disabled={contactLoading}
+                      placeholder="How can we help?"
+                      rows={5}
+                      style={{ ...inputStyle, resize: "vertical", minHeight: 120 }}
+                    />
+                  </div>
+                  {contactError && (
+                    <p style={{ fontSize: 13, color: "#B42318" }} role="alert">
+                      {contactError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="sn-btn sn-btn-primary"
+                    disabled={contactLoading}
+                    style={{ ...primaryBtn, width: "100%", opacity: contactLoading ? 0.75 : 1 }}
+                  >
+                    {contactLoading ? "Sending…" : "Send message"}
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {trialOpen && (
         <div
