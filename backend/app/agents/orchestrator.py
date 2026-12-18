@@ -1,18 +1,27 @@
 """User-facing Nimble orchestrator.
 
 Delegates to specialist agents once activated. Phase A routes through the
-structured inference pipeline and refuses live-system requests.
+RegulatoryInferenceEngine and refuses live-system requests.
 """
 
 from __future__ import annotations
 
-from app.inference.reasoning_pipeline import run_pipeline
-from app.sandbox.isolation import assert_no_live_connectors
-from app.schemas.answers import NimbleQueryRequest, RegulatoryAnswer, AnswerType, EvidenceStatus
 from datetime import date
 
+from app.inference.reasoning_pipeline import run_pipeline
+from app.sandbox.isolation import assert_no_live_connectors
+from app.schemas.answers import (
+    AnswerType,
+    EvidenceStatus,
+    NimbleQueryRequest,
+    RegulatoryAnswer,
+)
+from app.security.output_guardrails import RequestContext
 
-def handle_query(request: NimbleQueryRequest) -> RegulatoryAnswer:
+
+async def handle_query(
+    request: NimbleQueryRequest, context: RequestContext | None = None
+) -> RegulatoryAnswer:
     assert_no_live_connectors()
     q = request.question.lower()
     if any(
@@ -41,4 +50,4 @@ def handle_query(request: NimbleQueryRequest) -> RegulatoryAnswer:
                 "Sandbox isolation enforced: no live HRIS/payroll/banking/government filing connectors."
             ),
         )
-    return run_pipeline(request)
+    return await run_pipeline(request, context)

@@ -105,3 +105,60 @@ def attempt_overtime_calculation(
         }
     # ACTIVE path would dispatch to allowlisted typed calculators only.
     raise NotImplementedError("ACTIVE overtime calculators not yet implemented")
+
+
+class RuleEngine:
+    """Deterministic rule evaluation used by RegulatoryInferenceEngine."""
+
+    async def evaluate(
+        self,
+        *,
+        scenario: dict[str, Any],
+        jurisdiction: Any,
+        evidence: Any,
+    ) -> list[Any]:
+        from app.schemas.answers import CalculationResult
+        import re
+        from decimal import Decimal
+
+        _ = (scenario, evidence)
+        codes = list(getattr(jurisdiction, "codes", []) or [])
+        question = str(scenario.get("question") or "")
+        hours_m = re.search(r"(\d+(?:\.\d+)?)\s*hours?", question, re.I)
+        rate_m = re.search(
+            r"\$?\s*(\d+(?:\.\d+)?)\s*(?:per\s*hour|/h|/hr|hourly)", question, re.I
+        )
+
+        results: list[CalculationResult] = []
+        if hours_m and rate_m:
+            hours = Decimal(hours_m.group(1))
+            rate = Decimal(rate_m.group(1))
+            regular = calculate_regular_wages(hourly_rate=rate, hours=hours)
+            results.append(
+                CalculationResult(
+                    calculation_id="regular_wage_helper",
+                    calculation_type="regular_wages",
+                    result=str(regular),
+                    inputs={"hourly_rate": str(rate), "hours": str(hours)},
+                    assumptions=["Arithmetic helper only — not a legal determination."],
+                    applied_rule_ids=[],
+                    validation_status="ARITHMETIC_ONLY",
+                )
+            )
+            primary = codes[0] if codes else ""
+            if "overtime" in question.lower() and primary:
+                ot = attempt_overtime_calculation(
+                    jurisdiction=primary, hourly_rate=rate, hours=hours
+                )
+                results.append(
+                    CalculationResult(
+                        calculation_id="overtime_attempt",
+                        calculation_type="overtime",
+                        result="null",
+                        inputs={"hourly_rate": str(rate), "hours": str(hours)},
+                        steps=[ot["message"]],
+                        applied_rule_ids=ot.get("applied_rule_ids", []),
+                        validation_status=ot["validation_status"],
+                    )
+                )
+        return results

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.agents.orchestrator import handle_query
 from app.dependencies import TenantDep
 from app.schemas.answers import NimbleQueryRequest, RegulatoryAnswer
+from app.security.output_guardrails import RequestContext
 
 router = APIRouter(tags=["comparisons"])
 
@@ -23,12 +24,12 @@ class CompareRequest(BaseModel):
 
 @router.post("/nimble/compare", response_model=RegulatoryAnswer)
 async def compare(body: CompareRequest, tenant: TenantDep) -> RegulatoryAnswer:
-    _ = tenant
-    return handle_query(
+    return await handle_query(
         NimbleQueryRequest(
             question=f"Compare: {body.question}",
             jurisdictions=body.jurisdictions,
             as_of_date=body.as_of_date,
             is_synthetic=True,
-        )
+        ),
+        RequestContext(tenant_id=tenant.tenant_id, account_id=tenant.account_id),
     )

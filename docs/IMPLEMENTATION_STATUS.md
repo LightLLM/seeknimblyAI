@@ -14,9 +14,10 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `REVIEW_REQ
 | Coverage registry API | TESTED | BC topics SOURCE_DISCOVERED |
 | Synthetic scenario generate/get/delete | TESTED | In-memory; DB models ready |
 | Deterministic regular-wage helper | TESTED | Not a legal rule |
+| `RegulatoryInferenceEngine` DI pipeline | TESTED | privacy → jurisdiction → retrieval → rules → model → citations → output |
 | Overtime ACTIVE rules | NOT_STARTED | DRAFT placeholder only |
-| Hybrid retrieval (FTS + pgvector) | NOT_STARTED | |
-| Citation verification store | NOT_STARTED | |
+| Hybrid retrieval (FTS + pgvector) | NOT_STARTED | Empty approved retriever in Phase A |
+| Citation verification store | IN_PROGRESS | Validator wired; no published corpus yet |
 | Ingestion worker | NOT_STARTED | Stub compose profile |
 | Multi-agent specialists | NOT_STARTED | Orchestrator + stubs |
 | Temporal workflows | NOT_STARTED | |

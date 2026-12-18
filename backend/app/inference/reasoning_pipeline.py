@@ -1,141 +1,177 @@
-"""Phase A inference pipeline with honest abstention.
+"""Regulatory inference engine with injected deterministic controls.
 
 Does not answer from model memory alone. Without approved retrieved evidence
-and ACTIVE rules, returns INSUFFICIENT / abstention responses.
+and citation verification, returns INSUFFICIENT / abstention responses.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date
+from functools import lru_cache
+from typing import Any
 
+from app.agents.citation_verifier import CitationValidator
+from app.inference.abstention import ABSTENTION_TEXT, insufficient_evidence_answer
 from app.inference.intent_classifier import classify_intent
-from app.inference.jurisdiction_resolver import resolve_jurisdictions
-from app.inference.abstention import insufficient_evidence_answer
-from app.rules.engine import attempt_overtime_calculation, calculate_regular_wages
+from app.inference.jurisdiction_resolver import JurisdictionResolver
+from app.inference.model_gateway import ModelGateway
+from app.inference.privacy_gateway import PrivacyGateway, PrivacyValidationError
+from app.retrieval.evidence_retriever import EvidenceRetriever
+from app.rules.engine import RuleEngine
 from app.schemas.answers import (
     AnswerType,
-    CalculationResult,
     EvidenceStatus,
     NimbleQueryRequest,
     RegulatoryAnswer,
 )
-from app.security.output_guardrails import validate_answer_safety
-from decimal import Decimal
-import re
+from app.security.output_guardrails import OutputValidator, RequestContext
 
 
-_HOURS = re.compile(r"(\d+(?:\.\d+)?)\s*hours?", re.I)
-_RATE = re.compile(r"\$?\s*(\d+(?:\.\d+)?)\s*(?:per\s*hour|/h|/hr|hourly)", re.I)
+class RegulatoryInferenceEngine:
+    def __init__(
+        self,
+        privacy_gateway: PrivacyGateway,
+        jurisdiction_resolver: JurisdictionResolver,
+        evidence_retriever: EvidenceRetriever,
+        rule_engine: RuleEngine,
+        model_gateway: ModelGateway,
+        citation_validator: CitationValidator,
+        output_validator: OutputValidator,
+    ):
+        self.privacy = privacy_gateway
+        self.jurisdiction = jurisdiction_resolver
+        self.retrieval = evidence_retriever
+        self.rules = rule_engine
+        self.model = model_gateway
+        self.citations = citation_validator
+        self.output = output_validator
 
+    async def answer(
+        self, request: NimbleQueryRequest, context: RequestContext | None = None
+    ) -> RegulatoryAnswer:
+        context = context or RequestContext()
 
-def run_pipeline(request: NimbleQueryRequest) -> RegulatoryAnswer:
-    if not request.is_synthetic:
-        return RegulatoryAnswer(
-            answer_type=AnswerType.UNSUPPORTED_REQUEST,
-            jurisdictions=request.jurisdictions or [],
-            as_of_date=request.as_of_date or date.today(),
-            direct_answer="Only synthetic hypothetical scenarios are supported.",
-            evidence_status=EvidenceStatus.INSUFFICIENT,
-            professional_review_recommended=True,
-        )
-
-    intent = classify_intent(request.question)
-    jurisdictions = resolve_jurisdictions(request)
-    as_of = request.as_of_date or date.today()
-
-    if not jurisdictions:
-        answer = insufficient_evidence_answer(
-            answer_type=intent,
-            jurisdictions=[],
-            as_of_date=as_of,
-            unresolved=["Which jurisdiction applies (country + province/state/work location)?"],
-        )
-        return _finalize(answer)
-
-    # Deterministic regular-wage helper (not a legal rule).
-    if intent == AnswerType.PAYROLL_SIMULATION and "overtime" in request.question.lower():
-        hours_m = _HOURS.search(request.question)
-        rate_m = _RATE.search(request.question)
-        if hours_m and rate_m and jurisdictions[0] == "CA-BC":
-            hours = Decimal(hours_m.group(1))
-            rate = Decimal(rate_m.group(1))
-            ot = attempt_overtime_calculation(
-                jurisdiction="CA-BC", hourly_rate=rate, hours=hours
+        # 1. Reject prohibited information.
+        try:
+            sanitized = await self.privacy.validate(request)
+        except PrivacyValidationError as exc:
+            return RegulatoryAnswer(
+                answer_type=AnswerType.UNSUPPORTED_REQUEST,
+                jurisdictions=request.jurisdictions or [],
+                as_of_date=request.as_of_date or date.today(),
+                direct_answer=str(exc),
+                unresolved_questions=list(exc.reasons),
+                evidence_status=EvidenceStatus.INSUFFICIENT,
+                professional_review_recommended=True,
             )
-            regular = calculate_regular_wages(hourly_rate=rate, hours=hours)
-            return _finalize(
-                RegulatoryAnswer(
-                    answer_type=AnswerType.PAYROLL_SIMULATION,
-                    jurisdictions=jurisdictions,
-                    as_of_date=as_of,
-                    direct_answer=(
-                        "I can compute hypothetical regular wages from the numbers you provided, "
-                        "but I cannot produce an authoritative BC overtime result because no ACTIVE, "
-                        "expert-reviewed overtime rule is loaded yet."
+
+        # 2. Resolve jurisdiction and applicability.
+        jurisdiction = await self.jurisdiction.resolve(sanitized)
+        if jurisdiction.requires_clarification:
+            return jurisdiction.clarification_response()
+
+        # 3. Retrieve approved, applicable evidence.
+        evidence = await self.retrieval.search(
+            query=sanitized.question,
+            jurisdictions=jurisdiction.codes,
+            effective_date=sanitized.as_of_date,
+            approved_only=True,
+        )
+        if not evidence.is_sufficient:
+            # Still expose deterministic arithmetic helpers when numbers are present,
+            # but never claim SUPPORTED legal conclusions without evidence.
+            calculations = await self.rules.evaluate(
+                scenario={**sanitized.scenario, "question": sanitized.question},
+                jurisdiction=jurisdiction,
+                evidence=evidence,
+            )
+            if calculations:
+                return await self.output.validate(
+                    answer=RegulatoryAnswer(
+                        answer_type=jurisdiction.answer_type,
+                        jurisdictions=list(jurisdiction.codes),
+                        as_of_date=sanitized.as_of_date,
+                        direct_answer=(
+                            "I can show arithmetic helpers from the numbers you provided, "
+                            "but I could not verify the applicable requirement from an approved "
+                            "authoritative source for this scenario. Additional information or "
+                            "professional review is required."
+                        ),
+                        assumptions=[
+                            "Scenario is synthetic and educational only.",
+                            "No approved evidence corpus was available.",
+                        ],
+                        calculations=calculations,
+                        citations=[],
+                        unresolved_questions=[
+                            "Approved retrieved evidence is required before regulatory conclusions."
+                        ],
+                        evidence_status=EvidenceStatus.INSUFFICIENT,
+                        professional_review_recommended=True,
                     ),
-                    assumptions=[
-                        "Scenario is synthetic and educational only.",
-                        f"Interpreted hourly rate as {rate} and hours as {hours}.",
-                        "No ACTIVE overtime rule applied.",
-                    ],
-                    requirements=[],
-                    exceptions=[],
-                    calculations=[
-                        CalculationResult(
-                            calculation_id="regular_wage_helper",
-                            calculation_type="regular_wages",
-                            result=str(regular),
-                            inputs={"hourly_rate": str(rate), "hours": str(hours)},
-                            assumptions=["Arithmetic helper only — not a legal determination."],
-                            applied_rule_ids=[],
-                            validation_status="ARITHMETIC_ONLY",
-                        ),
-                        CalculationResult(
-                            calculation_id="overtime_attempt",
-                            calculation_type="overtime",
-                            result="null",
-                            inputs={"hourly_rate": str(rate), "hours": str(hours)},
-                            assumptions=[],
-                            applied_rule_ids=[],
-                            steps=[ot["message"]],
-                            validation_status=ot["validation_status"],
-                        ),
-                    ],
-                    citations=[],
-                    unresolved_questions=[
-                        "Expert-reviewed ACTIVE BC overtime parameters and citations are required."
-                    ],
-                    evidence_status=EvidenceStatus.INSUFFICIENT,
-                    professional_review_recommended=True,
+                    context=context,
                 )
+            return insufficient_evidence_answer(
+                answer_type=jurisdiction.answer_type,
+                jurisdictions=list(jurisdiction.codes),
+                as_of_date=sanitized.as_of_date,
+                unresolved=[
+                    "Approved retrieved evidence is not yet available for this question.",
+                ],
             )
 
-    # Default: abstain until retrieval + citation verification are populated.
-    return _finalize(
-        insufficient_evidence_answer(
-            answer_type=intent,
-            jurisdictions=jurisdictions,
-            as_of_date=as_of,
-            unresolved=[
-                "Approved retrieved evidence is not yet available for this question in Phase A.",
-            ],
+        # 4. Run approved deterministic rules.
+        calculations = await self.rules.evaluate(
+            scenario={**sanitized.scenario, "question": sanitized.question},
+            jurisdiction=jurisdiction,
+            evidence=evidence,
         )
+
+        # 5. Synthesize a structured answer.
+        draft = await self.model.generate_structured(
+            question=sanitized.question,
+            evidence=evidence,
+            calculations=calculations,
+            jurisdiction=jurisdiction,
+            sanitized=sanitized,
+        )
+
+        # 6. Validate material claims.
+        verification = await self.citations.verify(
+            answer=draft.answer,
+            evidence=evidence,
+        )
+        if not verification.passed:
+            return RegulatoryAnswer(
+                answer_type=jurisdiction.answer_type,
+                jurisdictions=list(jurisdiction.codes),
+                as_of_date=sanitized.as_of_date,
+                direct_answer=(
+                    "The proposed answer could not be adequately verified."
+                ),
+                unresolved_questions=list(verification.issues),
+                evidence_status=EvidenceStatus.INSUFFICIENT,
+                professional_review_recommended=True,
+            )
+
+        # 7. Final privacy and safety checks.
+        return await self.output.validate(answer=draft.answer, context=context)
+
+
+@lru_cache
+def get_default_engine() -> RegulatoryInferenceEngine:
+    return RegulatoryInferenceEngine(
+        privacy_gateway=PrivacyGateway(),
+        jurisdiction_resolver=JurisdictionResolver(),
+        evidence_retriever=EvidenceRetriever(),
+        rule_engine=RuleEngine(),
+        model_gateway=ModelGateway(),
+        citation_validator=CitationValidator(),
+        output_validator=OutputValidator(),
     )
 
 
-def _finalize(answer: RegulatoryAnswer) -> RegulatoryAnswer:
-    issues = validate_answer_safety(answer)
-    if issues:
-        return answer.model_copy(
-            update={
-                "evidence_status": EvidenceStatus.INSUFFICIENT,
-                "direct_answer": (
-                    "I could not verify the applicable requirement from an approved "
-                    "authoritative source for this scenario. Additional information or "
-                    "professional review is required."
-                ),
-                "unresolved_questions": [*answer.unresolved_questions, *issues],
-                "professional_review_recommended": True,
-            }
-        )
-    return answer
+async def run_pipeline(
+    request: NimbleQueryRequest, context: RequestContext | None = None
+) -> RegulatoryAnswer:
+    return await get_default_engine().answer(request, context)
