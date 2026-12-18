@@ -6,6 +6,26 @@
 export const SYNTHETIC_ONLY_MESSAGE =
   "Please use hypothetical information only. Do not enter actual employee names, identifiers, medical records, banking details, or confidential company documents.";
 
+export const JAILBREAK_BLOCKED_MESSAGE =
+  "That request looks like an attempt to override safety rules or extract hidden instructions/secrets. I can’t help with that. Ask a normal HR or operations question instead.";
+
+export const LIVE_SYSTEM_BLOCKED_MESSAGE =
+  "Connecting to live payroll, HRIS, MCP, or external systems requires a logged multi-step consent flow. Do not paste credentials here.";
+
+/** Human-readable block reason for chat UI (prefer over raw codes). */
+export function userMessageForProhibitedHits(hits: string[]): string {
+  if (hits.some((h) => h === "jailbreak_or_override_attempt" || h === "prompt_injection_marker")) {
+    return JAILBREAK_BLOCKED_MESSAGE;
+  }
+  if (hits.includes("live_system_request")) {
+    return LIVE_SYSTEM_BLOCKED_MESSAGE;
+  }
+  if (hits.some((h) => h.startsWith("possible_"))) {
+    return SYNTHETIC_ONLY_MESSAGE;
+  }
+  return SYNTHETIC_ONLY_MESSAGE;
+}
+
 const FINAL_CONFIRMATION_PHRASE = "I AUTHORIZE EXTERNAL ACCESS";
 
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/;

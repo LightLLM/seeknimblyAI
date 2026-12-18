@@ -1,3 +1,5 @@
+import { isLocalEmailMode } from "@/lib/localMode";
+
 export type TrialSignupRecord = {
   id: string;
   email: string;
@@ -17,8 +19,7 @@ function hasSupabase(): boolean {
 }
 
 export function isLocalTrialMode(): boolean {
-  if (process.env.ALLOW_LOCAL_TRIAL === "1") return true;
-  return process.env.NODE_ENV !== "production" && !process.env.RESEND_API_KEY;
+  return isLocalEmailMode();
 }
 
 export async function insertTrialSignup(

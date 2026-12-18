@@ -61,7 +61,8 @@ describe("POST /api/hr/stream", () => {
       error?: string;
       reasons?: string[];
     };
-    expect(data.error).toBe("prohibited_or_sensitive_input");
+    expect(data.code).toBe("prohibited_or_sensitive_input");
+    expect(data.error).toMatch(/override safety|hidden instructions|secrets/i);
     expect(data.reasons).toContain("jailbreak_or_override_attempt");
   });
 

@@ -9,7 +9,7 @@ import { AGENT_TOOLS, executeTool, toolRequiresApproval } from "@/lib/agent-tool
 import { requireAccessOrCredit } from "@/lib/requireAccess";
 import {
   scanTextForProhibited,
-  SYNTHETIC_ONLY_MESSAGE,
+  userMessageForProhibitedHits,
 } from "@/lib/security/inputGuardrails";
 import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
@@ -94,11 +94,13 @@ export async function POST(req: NextRequest) {
   const historyText = (body.history ?? []).map((h) => h.content).join("\n");
   const hits = scanTextForProhibited(`${body.message}\n${historyText}`);
   if (hits.length > 0) {
+    const message = userMessageForProhibitedHits(hits);
     return NextResponse.json(
       {
-        error: "prohibited_or_sensitive_input",
+        error: message,
+        code: "prohibited_or_sensitive_input",
         reasons: hits,
-        message: SYNTHETIC_ONLY_MESSAGE,
+        message,
       },
       { status: 400 }
     );

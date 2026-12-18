@@ -18,7 +18,7 @@ import { chooseAgent, type AgentId } from "@/lib/agentRouter";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
 import {
   scanTextForProhibited,
-  SYNTHETIC_ONLY_MESSAGE,
+  userMessageForProhibitedHits,
 } from "@/lib/security/inputGuardrails";
 import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
@@ -100,11 +100,13 @@ export async function POST(req: NextRequest) {
     `${body.message}\n${historyText}\n${body.document_text ?? ""}`
   );
   if (hits.length > 0) {
+    const message = userMessageForProhibitedHits(hits);
     return NextResponse.json(
       {
-        error: "prohibited_or_sensitive_input",
+        error: message,
+        code: "prohibited_or_sensitive_input",
         reasons: hits,
-        message: SYNTHETIC_ONLY_MESSAGE,
+        message,
       },
       { status: 400 }
     );

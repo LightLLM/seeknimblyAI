@@ -241,7 +241,10 @@ export function ChatPage() {
 
       if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          const errMsg = data?.error ?? "Something went wrong. Please try again.";
+          const errMsg =
+            (typeof data?.message === "string" && data.message) ||
+            (typeof data?.error === "string" && data.error) ||
+            "Something went wrong. Please try again.";
           const withError = [...nextMessages, { role: "assistant" as const, content: `[Error] ${errMsg}`, agent: agentTag }];
           setMessages(withError);
           if (currentId) setChat(currentId, { messages: withError, updatedAt: Date.now() });
