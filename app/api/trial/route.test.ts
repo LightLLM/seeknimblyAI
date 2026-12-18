@@ -45,6 +45,19 @@ describe("POST /api/trial", () => {
     expect(data.error).toMatch(/corporate/i);
   });
 
+  it("rejects undeliverable .test addresses", async () => {
+    const res = await POST(
+      buildRequest({
+        email: "jordan.lee@acmecorp.test",
+        first_name: "Jordan",
+        last_name: "Lee",
+        company_name: "Acme Corp",
+        phone: "+15550102200",
+      })
+    );
+    expect(res.status).toBe(400);
+  });
+
   it("rejects missing organization", async () => {
     const res = await POST(
       buildRequest({
