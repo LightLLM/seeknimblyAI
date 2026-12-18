@@ -167,9 +167,9 @@ function AppPageInner() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col h-screen overflow-hidden">
       {verifiedBanner && (
-        <div className="bg-[var(--brand-light)] border-b border-[var(--border)] px-4 py-2 text-center text-[13px] text-[var(--brand-navy)]">
+        <div className="shrink-0 bg-[var(--brand-light)] border-b border-[var(--border)] px-4 py-2 text-center text-[13px] text-[var(--brand-navy)]">
           Email verified — you have {FREE_TRIAL_CREDITS.toLocaleString()} free AI agent credits to start testing.
         </div>
       )}
@@ -205,7 +205,7 @@ function AppPageInner() {
           </button>
         </div>
       </header>
-      <main className="flex flex-1 min-h-0">
+      <main className="flex flex-1 min-h-0 overflow-hidden">
         {loadingSub ? (
           <div className="flex items-center justify-center flex-1">
             <p className="text-[var(--text-tertiary)] text-[15px]">Loading…</p>

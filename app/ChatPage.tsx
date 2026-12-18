@@ -83,6 +83,14 @@ export function ChatPage() {
   useEffect(() => {
     if (window.matchMedia("(min-width: 768px)").matches) setSidebarOpen(true);
   }, []);
+
+  /** Close the mobile drawer only — never collapse the desktop sidebar on New chat / select. */
+  const closeMobileSidebar = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches) {
+      return;
+    }
+    setSidebarOpen(false);
+  };
   const [uploadError, setUploadError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -115,11 +123,21 @@ export function ChatPage() {
     setMessages(chat?.messages ?? []);
   }, [activeChatId]);
 
+  const mainScrollRef = useRef<HTMLElement>(null);
+
   const scrollToBottom = useCallback(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scroll only the chat pane — never the window (empty-state prompts are tall
+    // and scrollIntoView was pushing the app header off-screen).
+    const pane = mainScrollRef.current;
+    if (pane) {
+      pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" });
+      return;
+    }
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, []);
 
   useEffect(() => {
+    if (messages.length === 0 && !streamingText) return;
     scrollToBottom();
   }, [messages, scrollToBottom, streamingText]);
 
@@ -558,32 +576,32 @@ export function ChatPage() {
     content.replace(/^\[Error\]\s*/, "");
 
   return (
-    <div className="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
+    <div className="flex flex-1 min-h-0 w-full bg-[var(--bg)] text-[var(--text)]">
       <div
         className={`fixed inset-0 z-40 bg-black/50 md:hidden ${sidebarOpen ? "block" : "hidden"}`}
         aria-hidden
-        onClick={() => setSidebarOpen(false)}
+        onClick={closeMobileSidebar}
       />
       <div
-        className={`${sidebarOpen ? "fixed inset-y-0 left-0 z-50 md:relative md:z-0 shadow-xl md:shadow-none" : "hidden md:block"}`}
+        className={`${sidebarOpen ? "fixed inset-y-0 left-0 z-50 md:relative md:z-0 md:h-full shadow-xl md:shadow-none" : "hidden md:block md:h-full"}`}
       >
         <Sidebar
           chats={chatList}
           activeId={activeChatId}
           onNewChat={handleNewChat}
           onSelectChat={handleSelectChat}
-          onCloseSidebar={() => setSidebarOpen(false)}
+          onCloseSidebar={closeMobileSidebar}
           collapsed={!sidebarOpen}
           onToggleCollapsed={() => setSidebarOpen((v) => !v)}
         />
       </div>
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
-          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-none mx-auto px-4 py-3 flex items-center gap-3">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="shrink-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
+          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface)]"
+              className={`p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface)] ${sidebarOpen ? "md:hidden" : ""}`}
               aria-label="Open chat list"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -608,10 +626,10 @@ export function ChatPage() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
-          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-none mx-auto px-5 py-8 min-h-full">
+        <main ref={mainScrollRef} className="flex-1 min-h-0 overflow-y-auto">
+          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-5 py-6">
             {messages.length === 0 && !loading && (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="flex flex-col items-center justify-center py-8 text-center">
                 <p className="text-[var(--text-secondary)] text-[15px] leading-relaxed max-w-sm">
                   Ask anything — recruiting, onboarding, training, compliance, or growing Seeknimbly itself. We’ll suggest the right agent; you approve before it acts.
                 </p>
@@ -705,8 +723,8 @@ export function ChatPage() {
           </div>
         </main>
 
-        <footer className="sticky bottom-0 border-t border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
-          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-none mx-auto px-5 py-4">
+        <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
+          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-5 py-4">
             {pendingToolCalls ? (
               <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 mb-4">
                 <p className="text-[13px] text-[var(--text-secondary)] mb-2">Agent wants to run (approve before we execute)</p>

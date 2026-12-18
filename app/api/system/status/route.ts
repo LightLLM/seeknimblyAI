@@ -3,9 +3,13 @@ import { listEnabledOAuthProviders } from "@/lib/auth/options";
 import { describeAiStack } from "@/lib/ai/provider";
 import { FREE_TRIAL_CREDITS } from "@/lib/credits-constants";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 /**
  * Engineering connectivity snapshot (no secrets).
  * Safe to expose in staging; does not leak API keys.
+ * Must be dynamic so runtime env (OpenAI/Resend/etc.) is reflected.
  */
 export async function GET() {
   const supabaseConfigured = !!(
