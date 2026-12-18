@@ -141,71 +141,29 @@ const LANDING_CSS = `
 `;
 
 function HeroGraphic() {
-  const nodes = [
-    { x: 210, y: 70, label: "Onboarding" },
-    { x: 330, y: 130, label: "Compliance" },
-    { x: 300, y: 250, label: "Payroll" },
-    { x: 120, y: 250, label: "Benefits" },
-    { x: 70, y: 130, label: "Policies" },
-  ];
   return (
     <div
       style={{
         position: "relative",
         width: "100%",
-        maxWidth: 420,
+        maxWidth: 540,
         margin: "0 auto",
-        aspectRatio: "1 / 0.95",
         animation: "floatSoft 7s ease-in-out infinite",
       }}
     >
-      <svg viewBox="0 0 420 400" width="100%" height="100%" aria-hidden="true">
-        <defs>
-          <linearGradient id="plane" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#E7EFEA" />
-            <stop offset="100%" stopColor="#F7FAF8" />
-          </linearGradient>
-          <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="10" stdDeviation="12" floodColor="#0F3D2E" floodOpacity="0.12" />
-          </filter>
-        </defs>
-        <path d="M40 250 L210 150 L380 250 L210 350 Z" fill="url(#plane)" stroke={C.line} />
-        <path d="M40 250 L210 150 L380 250" fill="none" stroke={C.line} strokeWidth="1" />
-        <path d="M125 200 L210 150 L295 200 L210 250 Z" fill={C.mintAlt} opacity="0.7" />
-        {nodes.map((n) => (
-          <g key={n.label}>
-            <line
-              x1="210"
-              y1="200"
-              x2={n.x}
-              y2={n.y}
-              stroke={C.green}
-              strokeOpacity="0.35"
-              strokeWidth="1.5"
-              strokeDasharray="120"
-              style={{ animation: "drawLine 1.4s ease forwards" }}
-            />
-          </g>
-        ))}
-        <g filter="url(#softShadow)">
-          <rect x="168" y="168" width="84" height="64" rx="10" fill={C.green} />
-          <text x="210" y="198" textAnchor="middle" fill="white" fontFamily="Manrope, sans-serif" fontSize="11" fontWeight="700">
-            Seeknimbly
-          </text>
-          <text x="210" y="214" textAnchor="middle" fill="rgba(255,255,255,0.75)" fontFamily="Manrope, sans-serif" fontSize="9">
-            AI Core
-          </text>
-        </g>
-        {nodes.map((n, i) => (
-          <g key={n.label} style={{ animation: `fadeUp 0.6s ease ${0.15 * i}s both` }}>
-            <rect x={n.x - 48} y={n.y - 18} width="96" height="36" rx="8" fill={C.white} stroke={C.line} />
-            <circle cx={n.x - 32} cy={n.y} r="4" fill={C.green} style={{ animation: "pulseDot 2.4s ease infinite" }} />
-            <text x={n.x - 22} y={n.y + 4} fill={C.ink} fontFamily="Manrope, sans-serif" fontSize="11" fontWeight="600">
-              {n.label}
-            </text>
-          </g>
-        ))}
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/hero-workspace-3d.png"
+        alt="HR workspace interactive demo: Nimble AI Orchestrator connected to Registration, Payroll, Benefits, HR Back Office, Compliance, and Onboarding"
+        width={1080}
+        height={900}
+        style={{
+          width: "100%",
+          height: "auto",
+          display: "block",
+          borderRadius: 16,
+        }}
+      />
     </div>
   );
 }
