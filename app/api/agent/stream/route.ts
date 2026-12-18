@@ -6,6 +6,10 @@ import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgentSystemPrompt, type AgentParams } from "@/lib/agent-prompts";
 import { AGENT_TOOLS, executeTool, toolRequiresApproval } from "@/lib/agent-tools";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  SYNTHETIC_ONLY_MESSAGE,
+} from "@/lib/security/inputGuardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -84,6 +88,19 @@ export async function POST(req: NextRequest) {
 
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
+
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(`${body.message}\n${historyText}`);
+  if (hits.length > 0) {
+    return NextResponse.json(
+      {
+        error: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message: SYNTHETIC_ONLY_MESSAGE,
+      },
+      { status: 400 }
+    );
+  }
 
   const apiKey = getOpenAIApiKey();
   const model = getOpenAIModel("gpt-4o");

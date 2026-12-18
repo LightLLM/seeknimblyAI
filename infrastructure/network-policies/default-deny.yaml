@@ -1,0 +1,15 @@
+# Illustrative Kubernetes NetworkPolicy template — NOT APPLIED.
+# Do not provision clusters without founder approval.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nimble-agent-default-deny
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nimble-agent-runtime
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []

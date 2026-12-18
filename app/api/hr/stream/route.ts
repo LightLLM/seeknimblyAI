@@ -15,6 +15,10 @@ import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { chooseAgent, type AgentId } from "@/lib/agentRouter";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  SYNTHETIC_ONLY_MESSAGE,
+} from "@/lib/security/inputGuardrails";
 
 // Node runtime: more reliable for OpenAI streaming than Edge (avoids timeout/parsing issues)
 export const runtime = "nodejs";
@@ -88,6 +92,21 @@ export async function POST(req: NextRequest) {
 
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
+
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(
+    `${body.message}\n${historyText}\n${body.document_text ?? ""}`
+  );
+  if (hits.length > 0) {
+    return NextResponse.json(
+      {
+        error: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message: SYNTHETIC_ONLY_MESSAGE,
+      },
+      { status: 400 }
+    );
+  }
 
   const apiKey = getOpenAIApiKey();
   const model = getOpenAIModel("gpt-4o");

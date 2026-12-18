@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { getOpenAIApiKey } from "@/lib/openai";
+import { requireAccessOrCredit } from "@/lib/requireAccess";
 
 // Keep under Vercel serverless request body limit (4.5 MB)
 const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
@@ -20,6 +21,9 @@ export const maxDuration = 30;
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const access = await requireAccessOrCredit(req);
+  if (access instanceof NextResponse) return access;
+
   const apiKey = getOpenAIApiKey();
   if (!apiKey) {
     return NextResponse.json(

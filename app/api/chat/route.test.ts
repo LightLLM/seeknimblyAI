@@ -1,6 +1,10 @@
 import { POST } from "@/app/api/chat/route";
 import { NextRequest } from "next/server";
 
+jest.mock("@/lib/requireAccess", () => ({
+  requireAccessOnly: jest.fn(async () => ({ email: "test@acme.com", credits_remaining: 999 })),
+}));
+
 function buildRequest(body: unknown): NextRequest {
   return new NextRequest("http://localhost:3000/api/chat", {
     method: "POST",
