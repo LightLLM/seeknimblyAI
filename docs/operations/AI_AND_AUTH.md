@@ -23,7 +23,17 @@ Callback URLs to register with each IdP:
 
 ## What AI models / providers we use
 
-**Today on the chat/agent routes:** OpenAI-compatible SDK calls (default model `gpt-4o`, overridable via `OPENAI_MODEL` / `AI_MODEL`). Historical defaults also referenced `gpt-5` on non-stream HR.
+**Chat window:** users pick a model from the header dropdown (`GET /api/ai/models`). Selection is sent as `model` on `/api/agents/*/stream` and `/api/hr/stream`.
+
+**Catalog (`lib/ai/modelCatalog.ts`):**
+
+| Kind | Examples | Needs |
+|---|---|---|
+| Proprietary | GPT-4o, GPT-4o mini | `OPENAI_API_KEY` |
+| Proprietary (via OpenRouter) | Claude Sonnet | `OPENROUTER_API_KEY` |
+| **Open-weights** | Llama 3.3 70B, Llama 3.1 8B, Mistral Small, Qwen 2.5 72B, DeepSeek V3, Gemma 2 27B, Phi-4 | `OPENROUTER_API_KEY` |
+
+Unavailable options appear disabled in the UI with a short reason (no secrets exposed).
 
 **Multi-provider layer (`lib/ai/provider.ts`):**
 
@@ -31,12 +41,12 @@ Callback URLs to register with each IdP:
 |---|---|---|
 | OpenAI | `OPENAI_API_KEY` | Direct frontier API |
 | Anthropic | `ANTHROPIC_API_KEY` | Second lab (Messages API) |
-| OpenRouter | `OPENROUTER_API_KEY` | Routes across many labs (recommended for diversity) |
+| OpenRouter | `OPENROUTER_API_KEY` | Open-weights + multi-lab routing |
 | Azure OpenAI | `AZURE_OPENAI_*` | Enterprise-hosted OpenAI models |
 
-Set `AI_PROVIDER=openrouter,anthropic,openai` (and keys for at least two) so production tests are **not** single-vendor.
+Set `AI_PROVIDER=openrouter,anthropic,openai` (and keys for at least two) so production is **not** single-vendor.
 
-Inspect live config (no secrets): `GET /api/system/status`.
+Inspect live config (no secrets): `GET /api/system/status` and `GET /api/ai/models`.
 
 ## Credit consumption (backend)
 

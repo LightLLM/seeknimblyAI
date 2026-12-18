@@ -67,6 +67,16 @@ export function ChatPage() {
   const [activeChatId, setActiveChatIdState] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction>("NA");
+  const [chatModelId, setChatModelId] = useState("gpt-4o");
+  const [modelOptions, setModelOptions] = useState<
+    Array<{
+      id: string;
+      label: string;
+      openSource: boolean;
+      available: boolean;
+      description?: string;
+    }>
+  >([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +92,20 @@ export function ChatPage() {
   // Desktop: sidebar expanded by default. Mobile: drawer closed by default.
   useEffect(() => {
     if (window.matchMedia("(min-width: 768px)").matches) setSidebarOpen(true);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/ai/models")
+      .then((r) => r.json())
+      .then((data) => {
+        const models = Array.isArray(data?.models) ? data.models : [];
+        setModelOptions(models);
+        const preferred =
+          models.find((m: { id: string; available: boolean }) => m.id === "gpt-4o" && m.available) ||
+          models.find((m: { id: string; available: boolean }) => m.available);
+        if (preferred?.id) setChatModelId(preferred.id);
+      })
+      .catch(() => setModelOptions([]));
   }, []);
 
   /** Close the mobile drawer only — never collapse the desktop sidebar on New chat / select. */
@@ -245,10 +269,11 @@ export function ChatPage() {
               message: pending.message,
               jurisdiction,
               history,
+              model: chatModelId,
               ...(documentText.trim() && { document_text: documentText.trim().slice(0, 12000) }),
               ...(fileIds.length > 0 && { file_ids: fileIds, file_filenames: pending.fileFilenames }),
             }
-          : { message: pending.message, history, jurisdiction };
+          : { message: pending.message, history, jurisdiction, model: chatModelId };
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -368,7 +393,7 @@ export function ChatPage() {
         setStreamingText("");
       }
     },
-    [approvalPending, loading, activeChatId, messages, jurisdiction, documentText, refreshChatList]
+    [approvalPending, loading, activeChatId, messages, jurisdiction, chatModelId, documentText, refreshChatList]
   );
 
   const cancelApproval = useCallback(() => setApprovalPending(null), []);
@@ -612,6 +637,23 @@ export function ChatPage() {
               {currentTitle}
             </h1>
             <select
+              aria-label="AI model"
+              value={chatModelId}
+              onChange={(e) => setChatModelId(e.target.value)}
+              title={modelOptions.find((m) => m.id === chatModelId)?.description || "Choose AI model"}
+              className="select-arrow h-8 max-w-[200px] pl-3 pr-8 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] text-[13px] font-medium appearance-none cursor-pointer hover:bg-[var(--surface-hover)]"
+            >
+              {(modelOptions.length
+                ? modelOptions
+                : [{ id: "gpt-4o", label: "GPT-4o", openSource: false, available: true }]
+              ).map((m) => (
+                <option key={m.id} value={m.id} disabled={!m.available}>
+                  {m.openSource ? `${m.label} (open)` : m.label}
+                  {!m.available ? " — unavailable" : ""}
+                </option>
+              ))}
+            </select>
+            <select
               aria-label="Jurisdiction (NA, CA, US)"
               value={jurisdiction}
               onChange={(e) => setJurisdiction(e.target.value as Jurisdiction)}
@@ -634,8 +676,17 @@ export function ChatPage() {
                   Ask anything — recruiting, onboarding, training, compliance, or growing Seeknimbly itself. We’ll suggest the right agent; you approve before it acts.
                 </p>
                 <p className="mt-2 text-[var(--text-tertiary)] text-[13px]">
-                  Jurisdiction: {jurisdiction}
+                  Model: {modelOptions.find((m) => m.id === chatModelId)?.label || chatModelId}
+                  {modelOptions.find((m) => m.id === chatModelId)?.openSource ? " (open-weights)" : ""} · Jurisdiction:{" "}
+                  {jurisdiction}
                 </p>
+                {modelOptions.length > 0 && !modelOptions.some((m) => m.available) && (
+                  <p className="mt-3 text-[12px] text-[var(--text-tertiary)] max-w-md leading-relaxed">
+                    No AI keys are configured yet. Set <code className="text-[11px]">OPENAI_API_KEY</code> for GPT
+                    models, and <code className="text-[11px]">OPENROUTER_API_KEY</code> to unlock open-weights
+                    options (Llama, Mistral, Qwen, DeepSeek, and more).
+                  </p>
+                )}
                 <p className="mt-6 text-[12px] font-medium uppercase tracking-wider text-[var(--text-tertiary)] mb-3">
                   Try these prompts
                 </p>

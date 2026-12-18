@@ -4,10 +4,9 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
 import { z } from "zod";
-import { getOpenAIApiKey } from "@/lib/openai";
-import { CHAT_DEFAULT_MODEL, resolveChatModel } from "@/lib/ai/chatModel";
+import { createClientForChatModel } from "@/lib/ai/chatClient";
+import { resolveUserChatModel } from "@/lib/ai/modelCatalog";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgent } from "@/lib/agents/registry";
 import { runAgentLoop, type ChatMessage, type StreamEvent } from "@/lib/agents/runtime";
@@ -29,6 +28,8 @@ const BODY_SCHEMA = z.object({
     .max(20)
     .optional(),
   jurisdiction: z.enum(["NA", "CA", "US"]).optional(),
+  /** Catalog id from GET /api/ai/models (e.g. llama-3.3-70b, gpt-4o) */
+  model: z.string().min(1).max(120).optional(),
 });
 
 function getClientIp(req: NextRequest): string {
@@ -77,14 +78,22 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
     );
   }
 
-  const apiKey = getOpenAIApiKey();
-  if (!apiKey) {
-    return NextResponse.json({ error: "Server configuration error: OpenAI API key not configured." }, { status: 500 });
+  const resolved = resolveUserChatModel(body.model);
+  const bundle = createClientForChatModel(resolved.option);
+  if (!bundle || !resolved.available) {
+    return NextResponse.json(
+      {
+        error: resolved.option.openSource
+          ? "Server configuration error: open-source models require OPENROUTER_API_KEY."
+          : "Server configuration error: OpenAI API key not configured.",
+        model: resolved.option.id,
+      },
+      { status: 500 }
+    );
   }
   record(key);
 
-  const model = resolveChatModel().model || CHAT_DEFAULT_MODEL;
-  const openai = new OpenAI({ apiKey });
+  const { client: openai, model } = bundle;
   const messages: ChatMessage[] = [
     { role: "system", content: agent.getSystemPrompt({ jurisdiction: body.jurisdiction }) },
     ...(body.history ?? []).map((m) => ({ role: m.role, content: m.content }) as ChatMessage),
