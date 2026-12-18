@@ -147,7 +147,7 @@ function AppPageInner() {
 
           <p className="text-center text-[12px] text-[var(--text-tertiary)] mb-4">
             Enterprise / custom pricing:{" "}
-            <a href="mailto:hello@seeknimbly.ai" className="text-[var(--brand-secondary)] underline">
+            <a href="/?contact=1" className="text-[var(--brand-secondary)] underline">
               contact sales
             </a>
           </p>
