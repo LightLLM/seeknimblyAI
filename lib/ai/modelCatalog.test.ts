@@ -7,7 +7,7 @@ import {
 
 describe("CHAT_MODEL_CATALOG", () => {
   it("includes multiple open-weights options for users to pick", () => {
-    const open = CHAT_MODEL_CATALOG.filter((m) => m.openSource);
+    const open = CHAT_MODEL_CATALOG.filter((m) => m.openSource && m.id !== "custom-self-hosted");
     expect(open.length).toBeGreaterThanOrEqual(5);
     expect(open.every((m) => m.provider === "openrouter")).toBe(true);
     expect(open.map((m) => m.id)).toEqual(
@@ -19,6 +19,7 @@ describe("CHAT_MODEL_CATALOG", () => {
         "gemma-2-27b",
       ])
     );
+    expect(getChatModelOption("custom-self-hosted")?.provider).toBe("openai_compatible");
   });
 
   it("includes proprietary OpenAI defaults", () => {
@@ -78,5 +79,23 @@ describe("resolveUserChatModel", () => {
     const resolved = resolveUserChatModel("not-a-real-model");
     expect(resolved.source).toBe("default");
     expect(resolved.option.id).toBe("gpt-4o");
+  });
+
+  it("unlocks custom self-hosted when BYOK credentials are present", () => {
+    process.env = { ...orig };
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    const resolved = resolveUserChatModel("custom-self-hosted", {
+      creds: {
+        mode: "byok",
+        provider: "openai_compatible",
+        apiKey: "sk-user",
+        baseUrl: "https://api.runpod.ai/v1",
+        customModel: "mistral-small",
+        preferredModelId: "custom-self-hosted",
+      },
+    });
+    expect(resolved.available).toBe(true);
+    expect(resolved.billing).toBe("byok");
   });
 });

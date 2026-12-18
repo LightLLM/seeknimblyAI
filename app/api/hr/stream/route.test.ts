@@ -7,8 +7,30 @@ jest.mock("@/lib/rateLimit", () => ({
   rateLimitKey: jest.fn((_ip: string, route: string) => `key:${route}`),
 }));
 
-jest.mock("@/lib/requireAccess", () => ({
-  requireAccessOrCredit: jest.fn(async () => ({ email: "test@acme.com", credits_remaining: 999 })),
+jest.mock("@/lib/ai/resolveChatInference", () => ({
+  requireChatInference: jest.fn(async () => ({
+    email: "test@acme.com",
+    credits_remaining: 999,
+    creds: { mode: "platform", provider: null, apiKey: null, baseUrl: null, customModel: null, preferredModelId: null },
+    resolved: { option: { id: "gpt-4o" }, available: true, source: "user", billing: "platform" },
+    bundle: {
+      client: {
+        chat: {
+          completions: {
+            create: jest.fn(async () => ({
+              [Symbol.asyncIterator]: async function* () {
+                yield { choices: [{ delta: { content: "ok" } }] };
+              },
+            })),
+          },
+        },
+      },
+      model: "gpt-4o",
+      provider: "openai",
+      optionId: "gpt-4o",
+      billing: "platform",
+    },
+  })),
 }));
 
 const LONG_CONTENT = "x".repeat(8001);

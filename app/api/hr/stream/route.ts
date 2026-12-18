@@ -11,11 +11,9 @@ import {
   COMPLIANCE_CHECK_QUESTION_INSTRUCTION,
   type Jurisdiction,
 } from "@/lib/prompts";
-import { createClientForChatModel } from "@/lib/ai/chatClient";
-import { resolveUserChatModel } from "@/lib/ai/modelCatalog";
+import { requireChatInference } from "@/lib/ai/resolveChatInference";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { chooseAgent, type AgentId } from "@/lib/agentRouter";
-import { requireAccessOrCredit } from "@/lib/requireAccess";
 import {
   scanTextForProhibited,
   userMessageForProhibitedHits,
@@ -94,9 +92,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const access = await requireAccessOrCredit(req);
-  if (access instanceof NextResponse) return access;
-
   const historyText = (body.history ?? []).map((h) => h.content).join("\n");
   const hits = scanTextForProhibited(
     `${body.message}\n${historyText}\n${body.document_text ?? ""}`
@@ -114,20 +109,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const resolved = resolveUserChatModel(body.model);
-  const bundle = createClientForChatModel(resolved.option);
-  if (!bundle || !resolved.available) {
-    return NextResponse.json(
-      {
-        error: resolved.option.openSource
-          ? "Server configuration error: open-source models require OPENROUTER_API_KEY."
-          : "Server configuration error: OpenAI API key not configured.",
-        model: resolved.option.id,
-      },
-      { status: 500 }
-    );
-  }
-  const { client: openaiClient, model } = bundle;
+  const inference = await requireChatInference(req, body.model);
+  if (inference instanceof NextResponse) return inference;
+  const { client: openaiClient, model, provider: chatProvider } = inference.bundle;
 
   record(key);
 
@@ -222,7 +206,7 @@ export async function POST(req: NextRequest) {
           : [currentUserMessage];
 
         const openai = openaiClient;
-        const useOpenAIResponses = bundle.provider === "openai";
+        const useOpenAIResponses = chatProvider === "openai";
         const useWebSearch = useOpenAIResponses && agent === "general_hr_assistant";
 
         // Open-weights / OpenRouter: standard chat completions (no Responses API / web_search).

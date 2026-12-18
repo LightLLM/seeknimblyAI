@@ -5,12 +5,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createClientForChatModel } from "@/lib/ai/chatClient";
-import { resolveUserChatModel } from "@/lib/ai/modelCatalog";
+import { requireChatInference } from "@/lib/ai/resolveChatInference";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgent } from "@/lib/agents/registry";
 import { runAgentLoop, type ChatMessage, type StreamEvent } from "@/lib/agents/runtime";
-import { requireAccessOrCredit } from "@/lib/requireAccess";
 import {
   scanTextForProhibited,
   userMessageForProhibitedHits,
@@ -60,9 +58,6 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const access = await requireAccessOrCredit(req);
-  if (access instanceof NextResponse) return access;
-
   const historyText = (body.history ?? []).map((h) => h.content).join("\n");
   const hits = scanTextForProhibited(`${body.message}\n${historyText}`);
   if (hits.length > 0) {
@@ -78,22 +73,11 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
     );
   }
 
-  const resolved = resolveUserChatModel(body.model);
-  const bundle = createClientForChatModel(resolved.option);
-  if (!bundle || !resolved.available) {
-    return NextResponse.json(
-      {
-        error: resolved.option.openSource
-          ? "Server configuration error: open-source models require OPENROUTER_API_KEY."
-          : "Server configuration error: OpenAI API key not configured.",
-        model: resolved.option.id,
-      },
-      { status: 500 }
-    );
-  }
+  const inference = await requireChatInference(req, body.model);
+  if (inference instanceof NextResponse) return inference;
   record(key);
 
-  const { client: openai, model } = bundle;
+  const { client: openai, model } = inference.bundle;
   const messages: ChatMessage[] = [
     { role: "system", content: agent.getSystemPrompt({ jurisdiction: body.jurisdiction }) },
     ...(body.history ?? []).map((m) => ({ role: m.role, content: m.content }) as ChatMessage),
