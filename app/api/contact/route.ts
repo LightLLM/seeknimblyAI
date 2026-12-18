@@ -3,6 +3,8 @@ import { z } from "zod";
 import { Resend } from "resend";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { escapeHtml, mapResendSendError } from "@/lib/resendErrors";
+import { isLocalEmailMode } from "@/lib/localMode";
+import { storeContactLocally } from "@/lib/contactStore";
 
 const CONTACT_TO = "hello@seeknimbly.ai";
 
@@ -49,8 +51,7 @@ export async function POST(req: NextRequest) {
 
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM ?? "onboarding@resend.dev";
-  const localMode =
-    process.env.NODE_ENV !== "production" && !resendKey;
+  const localMode = isLocalEmailMode();
 
   if (!resendKey && !localMode) {
     return NextResponse.json(
@@ -100,11 +101,15 @@ export async function POST(req: NextRequest) {
         { status: 500 }
       );
     }
+  } else {
+    // Local / agent mode: accept and store without Resend (ALLOW_LOCAL_TRIAL=1).
+    storeContactLocally({ name, email, company, message });
   }
 
   return NextResponse.json({
     ok: true,
-    message: localMode
+    local_mode: !resendKey && localMode,
+    message: !resendKey && localMode
       ? "Local mode: message accepted (email not sent)."
       : "Thanks — we received your message and will reply soon.",
   });

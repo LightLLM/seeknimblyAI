@@ -67,6 +67,16 @@ export function ChatPage() {
   const [activeChatId, setActiveChatIdState] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction>("NA");
+  const [chatModelId, setChatModelId] = useState("gpt-4o");
+  const [modelOptions, setModelOptions] = useState<
+    Array<{
+      id: string;
+      label: string;
+      openSource: boolean;
+      available: boolean;
+      description?: string;
+    }>
+  >([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +93,28 @@ export function ChatPage() {
   useEffect(() => {
     if (window.matchMedia("(min-width: 768px)").matches) setSidebarOpen(true);
   }, []);
+
+  useEffect(() => {
+    fetch("/api/ai/models")
+      .then((r) => r.json())
+      .then((data) => {
+        const models = Array.isArray(data?.models) ? data.models : [];
+        setModelOptions(models);
+        const preferred =
+          models.find((m: { id: string; available: boolean }) => m.id === "gpt-4o" && m.available) ||
+          models.find((m: { id: string; available: boolean }) => m.available);
+        if (preferred?.id) setChatModelId(preferred.id);
+      })
+      .catch(() => setModelOptions([]));
+  }, []);
+
+  /** Close the mobile drawer only — never collapse the desktop sidebar on New chat / select. */
+  const closeMobileSidebar = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches) {
+      return;
+    }
+    setSidebarOpen(false);
+  };
   const [uploadError, setUploadError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -115,11 +147,21 @@ export function ChatPage() {
     setMessages(chat?.messages ?? []);
   }, [activeChatId]);
 
+  const mainScrollRef = useRef<HTMLElement>(null);
+
   const scrollToBottom = useCallback(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scroll only the chat pane — never the window (empty-state prompts are tall
+    // and scrollIntoView was pushing the app header off-screen).
+    const pane = mainScrollRef.current;
+    if (pane) {
+      pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" });
+      return;
+    }
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, []);
 
   useEffect(() => {
+    if (messages.length === 0 && !streamingText) return;
     scrollToBottom();
   }, [messages, scrollToBottom, streamingText]);
 
@@ -227,10 +269,11 @@ export function ChatPage() {
               message: pending.message,
               jurisdiction,
               history,
+              model: chatModelId,
               ...(documentText.trim() && { document_text: documentText.trim().slice(0, 12000) }),
               ...(fileIds.length > 0 && { file_ids: fileIds, file_filenames: pending.fileFilenames }),
             }
-          : { message: pending.message, history, jurisdiction };
+          : { message: pending.message, history, jurisdiction, model: chatModelId };
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -241,7 +284,10 @@ export function ChatPage() {
 
       if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          const errMsg = data?.error ?? "Something went wrong. Please try again.";
+          const errMsg =
+            (typeof data?.message === "string" && data.message) ||
+            (typeof data?.error === "string" && data.error) ||
+            "Something went wrong. Please try again.";
           const withError = [...nextMessages, { role: "assistant" as const, content: `[Error] ${errMsg}`, agent: agentTag }];
           setMessages(withError);
           if (currentId) setChat(currentId, { messages: withError, updatedAt: Date.now() });
@@ -347,7 +393,7 @@ export function ChatPage() {
         setStreamingText("");
       }
     },
-    [approvalPending, loading, activeChatId, messages, jurisdiction, documentText, refreshChatList]
+    [approvalPending, loading, activeChatId, messages, jurisdiction, chatModelId, documentText, refreshChatList]
   );
 
   const cancelApproval = useCallback(() => setApprovalPending(null), []);
@@ -555,32 +601,32 @@ export function ChatPage() {
     content.replace(/^\[Error\]\s*/, "");
 
   return (
-    <div className="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
+    <div className="flex flex-1 min-h-0 w-full bg-[var(--bg)] text-[var(--text)]">
       <div
         className={`fixed inset-0 z-40 bg-black/50 md:hidden ${sidebarOpen ? "block" : "hidden"}`}
         aria-hidden
-        onClick={() => setSidebarOpen(false)}
+        onClick={closeMobileSidebar}
       />
       <div
-        className={`${sidebarOpen ? "fixed inset-y-0 left-0 z-50 md:relative md:z-0 shadow-xl md:shadow-none" : "hidden md:block"}`}
+        className={`${sidebarOpen ? "fixed inset-y-0 left-0 z-50 md:relative md:z-0 md:h-full shadow-xl md:shadow-none" : "hidden md:block md:h-full"}`}
       >
         <Sidebar
           chats={chatList}
           activeId={activeChatId}
           onNewChat={handleNewChat}
           onSelectChat={handleSelectChat}
-          onCloseSidebar={() => setSidebarOpen(false)}
+          onCloseSidebar={closeMobileSidebar}
           collapsed={!sidebarOpen}
           onToggleCollapsed={() => setSidebarOpen((v) => !v)}
         />
       </div>
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
-          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-none mx-auto px-4 py-3 flex items-center gap-3">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="shrink-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
+          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface)]"
+              className={`p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface)] ${sidebarOpen ? "md:hidden" : ""}`}
               aria-label="Open chat list"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -590,6 +636,23 @@ export function ChatPage() {
             <h1 className="text-[17px] font-semibold tracking-tight text-[var(--text)] truncate flex-1">
               {currentTitle}
             </h1>
+            <select
+              aria-label="AI model"
+              value={chatModelId}
+              onChange={(e) => setChatModelId(e.target.value)}
+              title={modelOptions.find((m) => m.id === chatModelId)?.description || "Choose AI model"}
+              className="select-arrow h-8 max-w-[200px] pl-3 pr-8 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] text-[13px] font-medium appearance-none cursor-pointer hover:bg-[var(--surface-hover)]"
+            >
+              {(modelOptions.length
+                ? modelOptions
+                : [{ id: "gpt-4o", label: "GPT-4o", openSource: false, available: true }]
+              ).map((m) => (
+                <option key={m.id} value={m.id} disabled={!m.available}>
+                  {m.openSource ? `${m.label} (open)` : m.label}
+                  {!m.available ? " — unavailable" : ""}
+                </option>
+              ))}
+            </select>
             <select
               aria-label="Jurisdiction (NA, CA, US)"
               value={jurisdiction}
@@ -605,16 +668,25 @@ export function ChatPage() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
-          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-none mx-auto px-5 py-8 min-h-full">
+        <main ref={mainScrollRef} className="flex-1 min-h-0 overflow-y-auto">
+          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-5 py-6">
             {messages.length === 0 && !loading && (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="flex flex-col items-center justify-center py-8 text-center">
                 <p className="text-[var(--text-secondary)] text-[15px] leading-relaxed max-w-sm">
                   Ask anything — recruiting, onboarding, training, compliance, or growing Seeknimbly itself. We’ll suggest the right agent; you approve before it acts.
                 </p>
                 <p className="mt-2 text-[var(--text-tertiary)] text-[13px]">
-                  Jurisdiction: {jurisdiction}
+                  Model: {modelOptions.find((m) => m.id === chatModelId)?.label || chatModelId}
+                  {modelOptions.find((m) => m.id === chatModelId)?.openSource ? " (open-weights)" : ""} · Jurisdiction:{" "}
+                  {jurisdiction}
                 </p>
+                {modelOptions.length > 0 && !modelOptions.some((m) => m.available) && (
+                  <p className="mt-3 text-[12px] text-[var(--text-tertiary)] max-w-md leading-relaxed">
+                    No AI keys are configured yet. Set <code className="text-[11px]">OPENAI_API_KEY</code> for GPT
+                    models, and <code className="text-[11px]">OPENROUTER_API_KEY</code> to unlock open-weights
+                    options (Llama, Mistral, Qwen, DeepSeek, and more).
+                  </p>
+                )}
                 <p className="mt-6 text-[12px] font-medium uppercase tracking-wider text-[var(--text-tertiary)] mb-3">
                   Try these prompts
                 </p>
@@ -702,8 +774,8 @@ export function ChatPage() {
           </div>
         </main>
 
-        <footer className="sticky bottom-0 border-t border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
-          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-none mx-auto px-5 py-4">
+        <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[var(--bg)]/70">
+          <div className="w-full max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-5 py-4">
             {pendingToolCalls ? (
               <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 mb-4">
                 <p className="text-[13px] text-[var(--text-secondary)] mb-2">Agent wants to run (approve before we execute)</p>

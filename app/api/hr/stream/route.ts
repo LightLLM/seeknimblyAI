@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import { z } from "zod";
 import {
   getSystemPrompt,
@@ -11,10 +11,16 @@ import {
   COMPLIANCE_CHECK_QUESTION_INSTRUCTION,
   type Jurisdiction,
 } from "@/lib/prompts";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { createClientForChatModel } from "@/lib/ai/chatClient";
+import { resolveUserChatModel } from "@/lib/ai/modelCatalog";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { chooseAgent, type AgentId } from "@/lib/agentRouter";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  userMessageForProhibitedHits,
+} from "@/lib/security/inputGuardrails";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 // Node runtime: more reliable for OpenAI streaming than Edge (avoids timeout/parsing issues)
 export const runtime = "nodejs";
@@ -35,6 +41,8 @@ const BODY_SCHEMA = z.object({
   file_filenames: z.array(z.string()).max(10).optional(),
   document_text: z.string().max(12000).optional(),
   mode: z.enum(["default", "onboarding", "learning_development"]).optional(),
+  /** Catalog id from GET /api/ai/models (e.g. llama-3.3-70b, gpt-4o) */
+  model: z.string().min(1).max(120).optional(),
 });
 
 type Body = z.infer<typeof BODY_SCHEMA>;
@@ -89,15 +97,37 @@ export async function POST(req: NextRequest) {
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
 
-  const apiKey = getOpenAIApiKey();
-  const model = getOpenAIModel("gpt-4o");
-
-  if (!apiKey) {
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(
+    `${body.message}\n${historyText}\n${body.document_text ?? ""}`
+  );
+  if (hits.length > 0) {
+    const message = userMessageForProhibitedHits(hits);
     return NextResponse.json(
-      { error: "Server configuration error: OpenAI API key not configured." },
+      {
+        error: message,
+        code: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message,
+      },
+      { status: 400 }
+    );
+  }
+
+  const resolved = resolveUserChatModel(body.model);
+  const bundle = createClientForChatModel(resolved.option);
+  if (!bundle || !resolved.available) {
+    return NextResponse.json(
+      {
+        error: resolved.option.openSource
+          ? "Server configuration error: open-source models require OPENROUTER_API_KEY."
+          : "Server configuration error: OpenAI API key not configured.",
+        model: resolved.option.id,
+      },
       { status: 500 }
     );
   }
+  const { client: openaiClient, model } = bundle;
 
   record(key);
 
@@ -119,7 +149,8 @@ export async function POST(req: NextRequest) {
         sentFinal = true;
         let finalText: string;
         if (text.trim()) {
-          finalText = text.endsWith(DISCLAIMER) ? text.trim() : `${text.trim()}\n\n${DISCLAIMER}`;
+          const safe = sanitizeModelOutputForUser(text);
+          finalText = safe.endsWith(DISCLAIMER) ? safe.trim() : `${safe.trim()}\n\n${DISCLAIMER}`;
         } else {
           finalText = "No text received from OpenAI stream. Check OPENAI_API_KEY, OPENAI_MODEL, and Vercel function duration (Settings → Functions).\n\n" + DISCLAIMER;
         }
@@ -190,8 +221,50 @@ export async function POST(req: NextRequest) {
             ]
           : [currentUserMessage];
 
-        const useWebSearch = agent === "general_hr_assistant";
-        const openai = new OpenAI({ apiKey });
+        const openai = openaiClient;
+        const useOpenAIResponses = bundle.provider === "openai";
+        const useWebSearch = useOpenAIResponses && agent === "general_hr_assistant";
+
+        // Open-weights / OpenRouter: standard chat completions (no Responses API / web_search).
+        if (!useOpenAIResponses) {
+          controller.enqueue(
+            encoder.encode(
+              streamLine({
+                type: "step",
+                id: "model",
+                label: `Running ${resolved.option.label}…`,
+                status: "active",
+              })
+            )
+          );
+          const chatMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+            { role: "system", content: systemPrompt },
+            ...(body.history ?? []).map((m) => ({
+              role: m.role as "user" | "assistant",
+              content: m.content,
+            })),
+            { role: "user", content: textForThisTurn },
+          ];
+          const chatStream = await openai.chat.completions.create({
+            model,
+            messages: chatMessages,
+            max_tokens: 1536,
+            stream: true,
+          });
+          for await (const chunk of chatStream) {
+            const delta = chunk.choices[0]?.delta?.content;
+            if (typeof delta === "string" && delta) {
+              accumulatedText += delta;
+              controller.enqueue(encoder.encode(streamLine({ type: "text", delta })));
+            }
+          }
+          controller.enqueue(
+            encoder.encode(streamLine({ type: "step", id: "model", label: resolved.option.label, status: "done" }))
+          );
+          sendDone(accumulatedText.trim() || "No response.");
+          return;
+        }
+
         const responseStream = await openai.responses.create({
           model,
           instructions: systemPrompt,

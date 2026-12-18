@@ -177,6 +177,9 @@ export function LandingPage() {
   const [contactLoading, setContactLoading] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
   const [contactSent, setContactSent] = useState(false);
+  const [contactSuccessMessage, setContactSuccessMessage] = useState(
+    "Thanks — your message was sent. Our team will get back to you soon."
+  );
 
   useEffect(() => {
     const onScroll = () => setNavScrolled(window.scrollY > 16);
@@ -265,6 +268,11 @@ export function LandingPage() {
         setContactLoading(false);
         return;
       }
+      setContactSuccessMessage(
+        typeof data?.message === "string" && data.message.trim()
+          ? data.message
+          : "Thanks — your message was sent. Our team will get back to you soon."
+      );
       setContactSent(true);
       setContactName("");
       setContactEmail("");
@@ -781,7 +789,7 @@ export function LandingPage() {
             {contactSent ? (
               <div>
                 <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.55, marginBottom: 22 }}>
-                  Thanks — your message was sent. Our team will get back to you soon.
+                  {contactSuccessMessage}
                 </p>
                 <button
                   type="button"

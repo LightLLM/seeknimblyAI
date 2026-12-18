@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { getOpenAIApiKey } from "@/lib/openai";
+import { CHAT_DEFAULT_MODEL, resolveChatModel } from "@/lib/ai/chatModel";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgentSystemPrompt, type AgentParams } from "@/lib/agent-prompts";
 import { AGENT_TOOLS, executeTool, toolRequiresApproval } from "@/lib/agent-tools";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  userMessageForProhibitedHits,
+} from "@/lib/security/inputGuardrails";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -85,8 +91,23 @@ export async function POST(req: NextRequest) {
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
 
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(`${body.message}\n${historyText}`);
+  if (hits.length > 0) {
+    const message = userMessageForProhibitedHits(hits);
+    return NextResponse.json(
+      {
+        error: message,
+        code: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message,
+      },
+      { status: 400 }
+    );
+  }
+
   const apiKey = getOpenAIApiKey();
-  const model = getOpenAIModel("gpt-4o");
+  const model = resolveChatModel().model || CHAT_DEFAULT_MODEL;
 
   if (!apiKey) {
     return NextResponse.json(
@@ -114,7 +135,8 @@ export async function POST(req: NextRequest) {
       const sendDone = (text: string) => {
         if (sentFinal) return;
         sentFinal = true;
-        controller.enqueue(encoder.encode(streamLine({ type: "done", text: text.trim() || "Done." })));
+        const safe = sanitizeModelOutputForUser(text.trim() || "Done.");
+        controller.enqueue(encoder.encode(streamLine({ type: "done", text: safe })));
       };
       const sendError = (error: string) => {
         if (sentFinal) return;

@@ -26,7 +26,7 @@ export function Sidebar({
   return (
     <>
       <aside
-        className={`shrink-0 flex flex-col bg-[var(--surface)] border-r border-[var(--border)] transition-[width] duration-200 ease-out ${
+        className={`h-full shrink-0 flex flex-col bg-[var(--surface)] border-r border-[var(--border)] transition-[width] duration-200 ease-out ${
           collapsed ? "w-12 min-w-[3rem] overflow-hidden md:w-12 md:min-w-[3rem]" : "w-[260px] min-w-0"
         }`}
       >

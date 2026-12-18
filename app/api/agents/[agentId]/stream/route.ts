@@ -4,13 +4,18 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
 import { z } from "zod";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { createClientForChatModel } from "@/lib/ai/chatClient";
+import { resolveUserChatModel } from "@/lib/ai/modelCatalog";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgent } from "@/lib/agents/registry";
 import { runAgentLoop, type ChatMessage, type StreamEvent } from "@/lib/agents/runtime";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  userMessageForProhibitedHits,
+} from "@/lib/security/inputGuardrails";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -23,6 +28,8 @@ const BODY_SCHEMA = z.object({
     .max(20)
     .optional(),
   jurisdiction: z.enum(["NA", "CA", "US"]).optional(),
+  /** Catalog id from GET /api/ai/models (e.g. llama-3.3-70b, gpt-4o) */
+  model: z.string().min(1).max(120).optional(),
 });
 
 function getClientIp(req: NextRequest): string {
@@ -56,14 +63,37 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
 
-  const apiKey = getOpenAIApiKey();
-  if (!apiKey) {
-    return NextResponse.json({ error: "Server configuration error: OpenAI API key not configured." }, { status: 500 });
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(`${body.message}\n${historyText}`);
+  if (hits.length > 0) {
+    const message = userMessageForProhibitedHits(hits);
+    return NextResponse.json(
+      {
+        error: message,
+        code: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message,
+      },
+      { status: 400 }
+    );
+  }
+
+  const resolved = resolveUserChatModel(body.model);
+  const bundle = createClientForChatModel(resolved.option);
+  if (!bundle || !resolved.available) {
+    return NextResponse.json(
+      {
+        error: resolved.option.openSource
+          ? "Server configuration error: open-source models require OPENROUTER_API_KEY."
+          : "Server configuration error: OpenAI API key not configured.",
+        model: resolved.option.id,
+      },
+      { status: 500 }
+    );
   }
   record(key);
 
-  const model = getOpenAIModel("gpt-4o");
-  const openai = new OpenAI({ apiKey });
+  const { client: openai, model } = bundle;
   const messages: ChatMessage[] = [
     { role: "system", content: agent.getSystemPrompt({ jurisdiction: body.jurisdiction }) },
     ...(body.history ?? []).map((m) => ({ role: m.role, content: m.content }) as ChatMessage),
@@ -76,8 +106,10 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
       let closed = false;
       const emit = (ev: StreamEvent) => {
         if (closed) return;
-        controller.enqueue(encoder.encode(streamLine(ev)));
-        if (ev.type === "done" || ev.type === "error" || ev.type === "pending_tool_calls") closed = true;
+        const out: StreamEvent =
+          ev.type === "done" ? { ...ev, text: sanitizeModelOutputForUser(ev.text) } : ev;
+        controller.enqueue(encoder.encode(streamLine(out)));
+        if (out.type === "done" || out.type === "error" || out.type === "pending_tool_calls") closed = true;
       };
       try {
         emit({ type: "step", id: "agent", label: `${agent.label} agent thinking…`, status: "active" });
