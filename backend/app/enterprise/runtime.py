@@ -17,6 +17,7 @@ from packages.agent_manifest.schema import (
     RevocationStatus,
 )
 from packages.agent_manifest.signing import ManifestStore
+from packages.authorization.external_consent import ExternalConsentBroker
 from packages.authorization.policy import PolicyEngine
 from connectors.mock import bamboohr_mock, payroll_mock, slack_mock
 
@@ -77,11 +78,14 @@ class AuditEvent:
 class EnterpriseRuntime:
     manifests: ManifestStore = field(default_factory=lambda: ManifestStore(_secret()))
     policy: PolicyEngine = field(default_factory=PolicyEngine)
+    consents: ExternalConsentBroker = field(default_factory=ExternalConsentBroker)
     approvals: dict[str, ApprovalRecord] = field(default_factory=dict)
     audit_events: list[AuditEvent] = field(default_factory=list)
     connectors: dict[str, Any] = field(default_factory=dict)
     paused_agents: set[str] = field(default_factory=set)
     production_writes_enabled: bool = False
+    # External MCP / AI agents / live HRIS / payroll are denied until multi-step consent.
+    external_integrations_enabled: bool = False
 
     def __post_init__(self) -> None:
         if not self.connectors:

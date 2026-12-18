@@ -18,6 +18,10 @@ from app.inference.reasoning_pipeline import run_pipeline
 from app.schemas.answers import NimbleQueryRequest
 from app.schemas.scenarios import ScenarioGenerateRequest
 from packages.agent_manifest.schema import DeploymentLevel, RevocationStatus
+from packages.authorization.external_consent import (
+    FINAL_CONFIRMATION_PHRASE,
+    ExternalSystemKind,
+)
 from packages.authorization.policy import PolicyRequest
 from packages.compliance.eu_ai_act import assess_intended_purpose
 from packages.compliance.gdpr import (
@@ -300,15 +304,83 @@ async def list_connectors(tenant: TenantDep):
     ]
 
 
+class ConnectorAuthorizeBody(BaseModel):
+    connector_id: str
+    consent_id: str | None = None
+    grant_token: str | None = None
+
+
 @router.post("/connectors/authorize")
-async def authorize_connector(connector_id: str, tenant: TenantDep):
+async def authorize_connector(body: ConnectorAuthorizeBody, tenant: TenantDep):
     rt = get_runtime()
-    connector = rt.connectors.get(connector_id)
+    # Mock connectors may authorize in sandbox without live OAuth.
+    # Non-mock (MCP / external agents / live HRIS / payroll) require 3-step consent,
+    # and live OAuth remains founder-gated — checked before connector lookup.
+    is_mock = body.connector_id.startswith("mock.")
+    if not is_mock:
+        if not body.consent_id or not body.grant_token:
+            raise HTTPException(
+                403,
+                {
+                    "error": "external_consent_required",
+                    "message": (
+                        "Connecting MCP servers, external AI agents, HRIS, or payroll "
+                        "requires three explicit user approvals. Start at "
+                        "POST /api/v1/consents/external/initiate."
+                    ),
+                    "required_phrase": FINAL_CONFIRMATION_PHRASE,
+                },
+            )
+        kind = ExternalSystemKind.HRIS
+        if "payroll" in body.connector_id:
+            kind = ExternalSystemKind.PAYROLL
+        elif "mcp" in body.connector_id:
+            kind = ExternalSystemKind.MCP_SERVER
+        elif "agent" in body.connector_id:
+            kind = ExternalSystemKind.EXTERNAL_AI_AGENT
+        ok = rt.consents.verify_grant(
+            consent_id=body.consent_id,
+            tenant_id=tenant.tenant_id,
+            grant_token=body.grant_token,
+            system_kind=kind,
+            system_id=body.connector_id,
+        )
+        if not ok:
+            rt.append_audit(
+                event_type="security.external_consent_denied",
+                tenant_id=tenant.tenant_id,
+                actor_id=tenant.account_id,
+                result_status="denied",
+                resource_reference=body.connector_id,
+            )
+            raise HTTPException(403, "invalid_or_missing_external_grant")
+        raise HTTPException(
+            403,
+            {
+                "error": "live_connector_blocked",
+                "message": (
+                    "Consent was recorded, but live vendor OAuth remains blocked "
+                    "pending founder authorization."
+                ),
+            },
+        )
+
+    connector = rt.connectors.get(body.connector_id)
     if not connector:
         raise HTTPException(404, "connector_not_found")
-    # Sandbox authorize only — no OAuth to real vendors.
+
     result = await connector.authorize()
-    return {"result": result, "note": "Mock authorize only; production OAuth blocked without founder approval"}
+    rt.append_audit(
+        event_type="connector.authorize_mock",
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        result_status="ok",
+        resource_reference=body.connector_id,
+    )
+    return {
+        "result": result.__dict__,
+        "note": "Mock authorize only; production OAuth blocked without founder approval and multi-step consent.",
+    }
 
 
 @router.post("/connectors/revoke")
@@ -318,6 +390,147 @@ async def revoke_connector(connector_id: str, tenant: TenantDep):
     if not connector:
         raise HTTPException(404, "connector_not_found")
     return await connector.revoke()
+
+
+class ConsentInitiateBody(BaseModel):
+    system_kind: ExternalSystemKind
+    system_id: str = Field(min_length=1, max_length=128)
+    destination: str = Field(min_length=1, max_length=512)
+    purpose: str = Field(min_length=3, max_length=500)
+
+
+class ConsentRiskBody(BaseModel):
+    consent_id: str
+    understood: bool
+
+
+class ConsentConfirmBody(BaseModel):
+    consent_id: str
+    confirmation_phrase: str
+    second_explicit_yes: bool
+
+
+@router.post("/consents/external/initiate")
+async def consent_initiate(body: ConsentInitiateBody, tenant: TenantDep):
+    """Step 1/3 — request external access (still denied until steps 2 and 3)."""
+    rt = get_runtime()
+    req = rt.consents.initiate(
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        system_kind=body.system_kind,
+        system_id=body.system_id,
+        destination=body.destination,
+        purpose=body.purpose,
+    )
+    rt.append_audit(
+        event_type="consent.external.initiated",
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        result_status="pending",
+        resource_reference=body.system_id,
+        sanitized_arguments={"system_kind": body.system_kind.value, "destination": body.destination},
+    )
+    return {
+        "consent_id": req.consent_id,
+        "step": req.step.value,
+        "next": "POST /api/v1/consents/external/acknowledge-risk",
+        "default": "DENY",
+        "events_logged": len(req.events),
+    }
+
+
+@router.post("/consents/external/acknowledge-risk")
+async def consent_ack_risk(body: ConsentRiskBody, tenant: TenantDep):
+    """Step 2/3 — explicit risk acknowledgement."""
+    rt = get_runtime()
+    try:
+        req = rt.consents.acknowledge_risk(
+            consent_id=body.consent_id, actor_id=tenant.account_id, understood=body.understood
+        )
+    except (KeyError, ValueError, PermissionError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    rt.append_audit(
+        event_type="consent.external.risk_ack",
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        result_status=req.step.value,
+        approval_reference=body.consent_id,
+    )
+    return {
+        "consent_id": req.consent_id,
+        "step": req.step.value,
+        "next": None
+        if req.step.value == "DENIED"
+        else "POST /api/v1/consents/external/confirm",
+        "required_phrase": FINAL_CONFIRMATION_PHRASE,
+        "events": [e.__dict__ for e in req.events],
+    }
+
+
+@router.post("/consents/external/confirm")
+async def consent_confirm(body: ConsentConfirmBody, tenant: TenantDep):
+    """Step 3/3 — typed phrase + second explicit yes. Grant returned once."""
+    rt = get_runtime()
+    try:
+        req, token = rt.consents.confirm_authorization(
+            consent_id=body.consent_id,
+            actor_id=tenant.account_id,
+            confirmation_phrase=body.confirmation_phrase,
+            second_explicit_yes=body.second_explicit_yes,
+        )
+    except (KeyError, ValueError, PermissionError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    rt.append_audit(
+        event_type="consent.external.granted",
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        result_status="granted",
+        approval_reference=body.consent_id,
+        sanitized_arguments={"system_id": req.system_id, "kind": req.system_kind.value},
+    )
+    return {
+        "consent_id": req.consent_id,
+        "step": req.step.value,
+        "grant_token": token,
+        "grant_expires_at": req.grant_expires_at,
+        "warning": "Store the grant token securely. It is shown once and never logged in plaintext.",
+        "events": [e.__dict__ for e in req.events],
+    }
+
+
+@router.post("/consents/external/revoke")
+async def consent_revoke(consent_id: str, tenant: TenantDep):
+    rt = get_runtime()
+    req = rt.consents.get(consent_id)
+    if not req or req.tenant_id != tenant.tenant_id:
+        raise HTTPException(404, "consent_not_found")
+    revoked = rt.consents.revoke(consent_id=consent_id, actor_id=tenant.account_id)
+    rt.append_audit(
+        event_type="consent.external.revoked",
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        result_status="revoked",
+        approval_reference=consent_id,
+    )
+    return {"consent_id": revoked.consent_id, "step": revoked.step.value}
+
+
+@router.get("/consents/external/{consent_id}")
+async def consent_get(consent_id: str, tenant: TenantDep):
+    rt = get_runtime()
+    req = rt.consents.get(consent_id)
+    if not req or req.tenant_id != tenant.tenant_id:
+        raise HTTPException(404, "consent_not_found")
+    return {
+        "consent_id": req.consent_id,
+        "step": req.step.value,
+        "system_kind": req.system_kind.value,
+        "system_id": req.system_id,
+        "destination": req.destination,
+        "purpose": req.purpose,
+        "events": [e.__dict__ for e in req.events],
+        "grant_token": None,  # never re-disclose
+    }
 
 
 class PolicyProbe(BaseModel):

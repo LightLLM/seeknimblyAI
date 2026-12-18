@@ -14,6 +14,14 @@
 - GDPR ROPA draft endpoint (uncertified)
 - Regulatory engine abstains without approved evidence
 - Mock connectors only; no live HRIS/payroll
+- **Multi-step external consent (3 confirmations + typed phrase `I AUTHORIZE EXTERNAL ACCESS`)** for MCP / external AI agents / HRIS / payroll, with audited events; live OAuth still founder-blocked after grant
+- Jailbreak / prompt-injection / credential heuristics on API inputs (imperfect; not “unbreakable”)
+- Auth required on previously open Next routes (`/api/chat`, `/api/hr`, `/api/files`)
+- Baseline security headers (CSP frame-ancestors deny, nosniff, no-store on API)
+
+## Honest limit
+
+Hardening reduces accidental leak and casual abuse. It does **not** make the product immune to determined attackers, jailbreaks, or supply-chain compromise. Absolute “cannot be jailbroken” claims are false.
 
 ## Gaps to reach corporate / regulated production grade
 
@@ -29,9 +37,10 @@
 7. Separate cloud projects for sandbox vs production; separate secrets.
 
 ### Connectors & secrets (P0)
-8. Credential broker + OAuth PKCE; agents never see tokens (stub only today).
+8. Credential broker + OAuth PKCE; agents never see tokens (stub + multi-step consent only today).
 9. Vendor test integrations (Slack/Teams) behind founder approval — not built live.
 10. Field-level allowlists per customer tenant configuration UI.
+10a. Durable consent store (replace in-memory ExternalConsentBroker) + UI that forces three approvals before any connect button succeeds.
 
 ### Privacy / GDPR (P0 for EU customers)
 11. Counsel-approved lawful basis per activity; current ROPA is a draft.

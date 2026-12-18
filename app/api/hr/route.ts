@@ -12,6 +12,11 @@ import {
 import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { chooseAgent, type AgentId } from "@/lib/agentRouter";
+import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  SYNTHETIC_ONLY_MESSAGE,
+} from "@/lib/security/inputGuardrails";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,6 +60,9 @@ function log(level: "info" | "error", data: Record<string, unknown>): void {
 }
 
 export async function POST(req: NextRequest) {
+  const access = await requireAccessOrCredit(req);
+  if (access instanceof NextResponse) return access;
+
   const ip = getClientIp(req);
   const key = rateLimitKey(ip, "hr");
 
@@ -74,6 +82,22 @@ export async function POST(req: NextRequest) {
     const message = e instanceof z.ZodError ? e.errors.map((x) => x.message).join("; ") : "Invalid request body";
     log("info", { ip, event: "validation_error", message });
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(
+    `${body.message}\n${historyText}\n${body.document_text ?? ""}`
+  );
+  if (hits.length > 0) {
+    log("info", { ip, event: "prohibited_input", reasons: hits });
+    return NextResponse.json(
+      {
+        error: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message: SYNTHETIC_ONLY_MESSAGE,
+      },
+      { status: 400 }
+    );
   }
 
   const apiKey = getOpenAIApiKey();
