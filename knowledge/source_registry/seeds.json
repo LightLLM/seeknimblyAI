@@ -1,0 +1,50 @@
+{
+  "note": "Discovery seeds only. Not verified for authoritative answers. Verify robots.txt, terms, authenticity, and republication rights before ingest.",
+  "generated_for": "Phase A registry bootstrap",
+  "canada_primary": [
+    "https://laws-lois.justice.gc.ca/",
+    "https://www.canada.ca/",
+    "https://www.bclaws.gov.bc.ca/",
+    "https://www2.gov.bc.ca/",
+    "https://www.worksafebc.com/",
+    "https://www.oipc.bc.ca/",
+    "https://www.priv.gc.ca/",
+    "https://www.ontario.ca/laws",
+    "https://www.ontario.ca/",
+    "https://www.alberta.ca/",
+    "https://www.saskatchewan.ca/",
+    "https://www.gov.mb.ca/",
+    "https://www.legisquebec.gouv.qc.ca/",
+    "https://www.cnesst.gouv.qc.ca/",
+    "https://www2.gnb.ca/",
+    "https://novascotia.ca/",
+    "https://www.princeedwardisland.ca/",
+    "https://www.gov.nl.ca/",
+    "https://yukon.ca/",
+    "https://www.gov.nt.ca/",
+    "https://www.gov.nu.ca/"
+  ],
+  "united_states_primary": [
+    "https://www.govinfo.gov/",
+    "https://uscode.house.gov/",
+    "https://www.ecfr.gov/",
+    "https://www.federalregister.gov/",
+    "https://www.dol.gov/",
+    "https://www.irs.gov/",
+    "https://www.eeoc.gov/",
+    "https://www.osha.gov/",
+    "https://www.nlrb.gov/",
+    "https://www.uscis.gov/",
+    "https://www.hhs.gov/"
+  ],
+  "state_seeds": [
+    "https://www.dir.ca.gov/",
+    "https://leginfo.legislature.ca.gov/",
+    "https://www.lni.wa.gov/",
+    "https://www.boli.oregon.gov/",
+    "https://www.twc.texas.gov/",
+    "https://www.labor.ny.gov/",
+    "https://www.mass.gov/",
+    "https://www.illinois.gov/"
+  ]
+}

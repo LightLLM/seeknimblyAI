@@ -1,0 +1,1 @@
+"""Stub — synthetic data helpers."""

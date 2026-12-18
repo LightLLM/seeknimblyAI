@@ -1,0 +1,65 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: nimble
+      POSTGRES_PASSWORD: nimble
+      POSTGRES_DB: nimble
+    ports:
+      - "5432:5432"
+    volumes:
+      - nimble_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nimble -d nimble"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    environment:
+      APP_ENV: development
+      AUTH_MODE: dev
+      DATABASE_URL: postgresql+asyncpg://nimble:nimble@db:5432/nimble
+      DATABASE_URL_SYNC: postgresql+psycopg://nimble:nimble@db:5432/nimble
+      ALLOW_NETWORK_EGRESS: "false"
+      MODEL_PROVIDER: mock
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+
+  # Ingestion worker is separate for network/policy isolation (stub image for Phase A).
+  ingestion-worker:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    command: ["python", "-c", "print('ingestion worker stub — not fetching until sources approved')"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://nimble:nimble@db:5432/nimble
+      ALLOW_NETWORK_EGRESS: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["workers"]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  nimble_pg:
