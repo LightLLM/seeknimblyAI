@@ -8,6 +8,8 @@ import crypto from "crypto";
 
 const BODY_SCHEMA = z.object({
   email: z.string().email("Invalid email address"),
+  first_name: z.string().min(1, "First name is required").max(100),
+  last_name: z.string().min(1, "Last name is required").max(100),
   company_name: z.string().min(1, "Organization name is required").max(200),
   phone: z
     .string()
@@ -45,6 +47,8 @@ export async function POST(req: NextRequest) {
 
   const token = crypto.randomBytes(32).toString("hex");
   const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const firstName = body.first_name.trim();
+  const lastName = body.last_name.trim();
   const companyName = body.company_name.trim();
   const phone = body.phone.trim();
   const magicLink = `${baseUrl}/auth/verify?token=${token}`;
@@ -52,6 +56,8 @@ export async function POST(req: NextRequest) {
   try {
     await insertTrialSignup({
       email,
+      first_name: firstName,
+      last_name: lastName,
       company_name: companyName,
       phone,
       token,
@@ -65,9 +71,9 @@ export async function POST(req: NextRequest) {
         to: email,
         subject: "Verify your Seeknimbly AI corporate email",
         html: `
-          <p>Hi,</p>
+          <p>Hi ${firstName},</p>
           <p>Confirm your corporate email to unlock <strong>${FREE_TRIAL_CREDITS.toLocaleString()} free credits</strong> and start testing Seeknimbly AI.</p>
-          <p><strong>Organization:</strong> ${companyName}<br/><strong>Phone:</strong> ${phone}</p>
+          <p><strong>Name:</strong> ${firstName} ${lastName}<br/><strong>Organization:</strong> ${companyName}<br/><strong>Phone:</strong> ${phone}</p>
           <p><a href="${magicLink}" style="color: #0056B3; font-weight: 600;">Verify email &amp; start testing →</a></p>
           <p style="color:#666;font-size:13px;">Or paste this link: ${magicLink}</p>
           <p>This link expires in 24 hours and can only be used once. No credit card required until your free credits are used.</p>
@@ -90,7 +96,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Local/demo: return magic link so the workflow can be tested without Resend.
   if (localMode && !resendKey) {
     return NextResponse.json({
       ok: true,

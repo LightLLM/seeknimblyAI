@@ -5,6 +5,8 @@ export { CREDITS_PER_REQUEST, FREE_TRIAL_CREDITS };
 
 export type CreditsAccount = {
   email: string;
+  first_name: string | null;
+  last_name: string | null;
   company_name: string | null;
   phone: string | null;
   credits_remaining: number;
@@ -24,6 +26,8 @@ function hasSupabase(): boolean {
 
 export async function upsertTrialAccount(params: {
   email: string;
+  first_name?: string | null;
+  last_name?: string | null;
   company_name?: string | null;
   phone?: string | null;
   credits?: number;
@@ -32,6 +36,8 @@ export async function upsertTrialAccount(params: {
   const credits = params.credits ?? FREE_TRIAL_CREDITS;
   const row: CreditsAccount = {
     email,
+    first_name: params.first_name?.trim() || null,
+    last_name: params.last_name?.trim() || null,
     company_name: params.company_name?.trim() || null,
     phone: params.phone?.trim() || null,
     credits_remaining: credits,
@@ -40,6 +46,8 @@ export async function upsertTrialAccount(params: {
   if (!hasSupabase()) {
     const existing = memoryAccounts.get(email);
     if (existing) {
+      existing.first_name = row.first_name ?? existing.first_name;
+      existing.last_name = row.last_name ?? existing.last_name;
       existing.company_name = row.company_name ?? existing.company_name;
       existing.phone = row.phone ?? existing.phone;
       if (existing.credits_remaining <= 0) existing.credits_remaining = credits;
@@ -50,23 +58,22 @@ export async function upsertTrialAccount(params: {
     return row;
   }
 
+  const selectCols = "email, first_name, last_name, company_name, phone, credits_remaining";
   const supabase = getSupabaseAdmin();
-  const { data: existing } = await supabase
-    .from("accounts")
-    .select("email, company_name, phone, credits_remaining")
-    .eq("email", email)
-    .maybeSingle();
+  const { data: existing } = await supabase.from("accounts").select(selectCols).eq("email", email).maybeSingle();
 
   if (existing) {
     const { data, error } = await supabase
       .from("accounts")
       .update({
+        first_name: row.first_name ?? existing.first_name,
+        last_name: row.last_name ?? existing.last_name,
         company_name: row.company_name ?? existing.company_name,
         phone: row.phone ?? existing.phone,
         updated_at: new Date().toISOString(),
       })
       .eq("email", email)
-      .select("email, company_name, phone, credits_remaining")
+      .select(selectCols)
       .single();
     if (error || !data) throw new Error(error?.message ?? "Failed to update account");
     return data as CreditsAccount;
@@ -76,11 +83,13 @@ export async function upsertTrialAccount(params: {
     .from("accounts")
     .insert({
       email,
+      first_name: row.first_name,
+      last_name: row.last_name,
       company_name: row.company_name,
       phone: row.phone,
       credits_remaining: credits,
     })
-    .select("email, company_name, phone, credits_remaining")
+    .select(selectCols)
     .single();
 
   if (error || !data) throw new Error(error?.message ?? "Failed to create account");
@@ -95,7 +104,7 @@ export async function getAccount(email: string): Promise<CreditsAccount | null> 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("accounts")
-    .select("email, company_name, phone, credits_remaining")
+    .select("email, first_name, last_name, company_name, phone, credits_remaining")
     .eq("email", normalized)
     .maybeSingle();
   if (error || !data) return null;

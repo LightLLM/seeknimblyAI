@@ -1,6 +1,8 @@
 export type TrialSignupRecord = {
   id: string;
   email: string;
+  first_name: string | null;
+  last_name: string | null;
   company_name: string | null;
   phone: string | null;
   token: string;
@@ -16,11 +18,12 @@ function hasSupabase(): boolean {
 
 export function isLocalTrialMode(): boolean {
   if (process.env.ALLOW_LOCAL_TRIAL === "1") return true;
-  // Local/dev without Resend: enable in-memory magic-link flow for testing.
   return process.env.NODE_ENV !== "production" && !process.env.RESEND_API_KEY;
 }
 
-export async function insertTrialSignup(row: Omit<TrialSignupRecord, "id" | "used_at">): Promise<TrialSignupRecord> {
+export async function insertTrialSignup(
+  row: Omit<TrialSignupRecord, "id" | "used_at">
+): Promise<TrialSignupRecord> {
   const record: TrialSignupRecord = {
     id: `local_${row.token.slice(0, 12)}`,
     used_at: null,
@@ -38,12 +41,14 @@ export async function insertTrialSignup(row: Omit<TrialSignupRecord, "id" | "use
     .from("trial_signups")
     .insert({
       email: row.email,
+      first_name: row.first_name,
+      last_name: row.last_name,
       company_name: row.company_name,
       phone: row.phone,
       token: row.token,
       token_expires_at: row.token_expires_at,
     })
-    .select("id, email, company_name, phone, token, token_expires_at, used_at")
+    .select("id, email, first_name, last_name, company_name, phone, token, token_expires_at, used_at")
     .single();
 
   if (error || !data) throw new Error(error?.message ?? "Failed to insert trial signup");
@@ -51,9 +56,7 @@ export async function insertTrialSignup(row: Omit<TrialSignupRecord, "id" | "use
 }
 
 /**
- * Consume a magic-link token (one-time). Idempotent within the expiry window:
- * a second call for the same unused→used token still returns the signup so
- * React Strict Mode remounts / double submits do not strand the user.
+ * Consume a magic-link token. Idempotent within expiry for Strict Mode remounts.
  */
 export async function consumeTrialToken(token: string): Promise<TrialSignupRecord | null> {
   const nowIso = new Date().toISOString();
@@ -73,7 +76,7 @@ export async function consumeTrialToken(token: string): Promise<TrialSignupRecor
 
   const { data: existing } = await supabase
     .from("trial_signups")
-    .select("id, email, company_name, phone, token, token_expires_at, used_at")
+    .select("id, email, first_name, last_name, company_name, phone, token, token_expires_at, used_at")
     .eq("token", token)
     .gt("token_expires_at", nowIso)
     .maybeSingle();
@@ -91,7 +94,6 @@ export async function consumeTrialToken(token: string): Promise<TrialSignupRecor
     return { ...(existing as TrialSignupRecord), used_at: nowIso };
   }
 
-  // Already used — still allow authorize within expiry (idempotent verify).
   return existing as TrialSignupRecord;
 }
 

@@ -22,11 +22,14 @@ const handler = NextAuth({
 
             await upsertTrialAccount({
               email: row.email,
+              first_name: row.first_name,
+              last_name: row.last_name,
               company_name: row.company_name,
               phone: row.phone,
             });
 
-            const name = row.company_name || row.email.split("@")[0];
+            const fullName = [row.first_name, row.last_name].filter(Boolean).join(" ").trim();
+            const name = fullName || row.company_name || row.email.split("@")[0];
             return {
               id: String(row.id),
               email: row.email,

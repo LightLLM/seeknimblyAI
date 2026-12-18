@@ -25,6 +25,8 @@ describe("corporate trial → credits → paywall workflow", () => {
     const token = "test-token-abc123";
     await insertTrialSignup({
       email: "ops@acmecorp.com",
+      first_name: "Sam",
+      last_name: "Ops",
       company_name: "Acme",
       phone: "+15550100",
       token,
@@ -36,6 +38,8 @@ describe("corporate trial → credits → paywall workflow", () => {
 
     await upsertTrialAccount({
       email: signup!.email,
+      first_name: signup!.first_name,
+      last_name: signup!.last_name,
       company_name: signup!.company_name,
       phone: signup!.phone,
     });
@@ -65,6 +69,8 @@ describe("corporate trial → credits → paywall workflow", () => {
     const token = "one-time-token";
     await insertTrialSignup({
       email: "hr@acmecorp.com",
+      first_name: "Taylor",
+      last_name: "HR",
       company_name: "Acme",
       phone: "+15550101",
       token,

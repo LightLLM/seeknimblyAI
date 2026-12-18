@@ -161,6 +161,8 @@ export function LandingPage() {
   const [navScrolled, setNavScrolled] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
@@ -184,6 +186,8 @@ export function LandingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
           company_name: companyName.trim(),
           phone: phone.trim(),
         }),
@@ -198,6 +202,8 @@ export function LandingPage() {
       setLocalMagicLink(typeof data?.magic_link === "string" ? data.magic_link : null);
       setTrialOpen(false);
       setEmail("");
+      setFirstName("");
+      setLastName("");
       setCompanyName("");
       setPhone("");
     } catch {
@@ -701,6 +707,42 @@ export function LandingPage() {
               only when you want to extend past your free credits.
             </p>
             <form onSubmit={handleTrialSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div>
+                  <label htmlFor="trial-first-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
+                    First name
+                  </label>
+                  <input
+                    id="trial-first-name"
+                    name="first_name"
+                    type="text"
+                    autoComplete="given-name"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    required
+                    disabled={loading}
+                    placeholder="Alex"
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="trial-last-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
+                    Last name
+                  </label>
+                  <input
+                    id="trial-last-name"
+                    name="last_name"
+                    type="text"
+                    autoComplete="family-name"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    required
+                    disabled={loading}
+                    placeholder="Rivera"
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
               <div>
                 <label htmlFor="trial-email" style={{ display: "block", fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6 }}>
                   Corporate email

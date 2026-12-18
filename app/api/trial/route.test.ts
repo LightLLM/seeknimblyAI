@@ -32,7 +32,13 @@ describe("POST /api/trial", () => {
 
   it("rejects free email domains", async () => {
     const res = await POST(
-      buildRequest({ email: "a@gmail.com", company_name: "Acme", phone: "+15551234567" })
+      buildRequest({
+        email: "a@gmail.com",
+        first_name: "A",
+        last_name: "User",
+        company_name: "Acme",
+        phone: "+15551234567",
+      })
     );
     expect(res.status).toBe(400);
     const data = await res.json();
@@ -40,13 +46,27 @@ describe("POST /api/trial", () => {
   });
 
   it("rejects missing organization", async () => {
-    const res = await POST(buildRequest({ email: "hr@acme.com", company_name: "", phone: "+15551234567" }));
+    const res = await POST(
+      buildRequest({
+        email: "hr@acme.com",
+        first_name: "Pat",
+        last_name: "Lee",
+        company_name: "",
+        phone: "+15551234567",
+      })
+    );
     expect(res.status).toBe(400);
   });
 
   it("creates local magic link when Resend is not configured", async () => {
     const res = await POST(
-      buildRequest({ email: "hr@acmecorp.com", company_name: "Acme Corp", phone: "+1 555 0199" })
+      buildRequest({
+        email: "hr@acmecorp.com",
+        first_name: "Jordan",
+        last_name: "Lee",
+        company_name: "Acme Corp",
+        phone: "+1 555 0199",
+      })
     );
     expect(res.status).toBe(200);
     const data = await res.json();
