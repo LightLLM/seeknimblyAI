@@ -6,11 +6,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { getOpenAIApiKey } from "@/lib/openai";
+import { CHAT_DEFAULT_MODEL, resolveChatModel } from "@/lib/ai/chatModel";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgent } from "@/lib/agents/registry";
 import { runAgentLoop, type ChatMessage, type StreamEvent } from "@/lib/agents/runtime";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  SYNTHETIC_ONLY_MESSAGE,
+} from "@/lib/security/inputGuardrails";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -56,13 +62,26 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
 
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(`${body.message}\n${historyText}`);
+  if (hits.length > 0) {
+    return NextResponse.json(
+      {
+        error: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message: SYNTHETIC_ONLY_MESSAGE,
+      },
+      { status: 400 }
+    );
+  }
+
   const apiKey = getOpenAIApiKey();
   if (!apiKey) {
     return NextResponse.json({ error: "Server configuration error: OpenAI API key not configured." }, { status: 500 });
   }
   record(key);
 
-  const model = getOpenAIModel("gpt-4o");
+  const model = resolveChatModel().model || CHAT_DEFAULT_MODEL;
   const openai = new OpenAI({ apiKey });
   const messages: ChatMessage[] = [
     { role: "system", content: agent.getSystemPrompt({ jurisdiction: body.jurisdiction }) },
@@ -76,8 +95,10 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
       let closed = false;
       const emit = (ev: StreamEvent) => {
         if (closed) return;
-        controller.enqueue(encoder.encode(streamLine(ev)));
-        if (ev.type === "done" || ev.type === "error" || ev.type === "pending_tool_calls") closed = true;
+        const out: StreamEvent =
+          ev.type === "done" ? { ...ev, text: sanitizeModelOutputForUser(ev.text) } : ev;
+        controller.enqueue(encoder.encode(streamLine(out)));
+        if (out.type === "done" || out.type === "error" || out.type === "pending_tool_calls") closed = true;
       };
       try {
         emit({ type: "step", id: "agent", label: `${agent.label} agent thinking…`, status: "active" });

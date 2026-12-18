@@ -11,10 +11,16 @@ import {
   COMPLIANCE_CHECK_QUESTION_INSTRUCTION,
   type Jurisdiction,
 } from "@/lib/prompts";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { getOpenAIApiKey } from "@/lib/openai";
+import { CHAT_DEFAULT_MODEL, resolveChatModel } from "@/lib/ai/chatModel";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { chooseAgent, type AgentId } from "@/lib/agentRouter";
 import { requireAccessOrCredit } from "@/lib/requireAccess";
+import {
+  scanTextForProhibited,
+  SYNTHETIC_ONLY_MESSAGE,
+} from "@/lib/security/inputGuardrails";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 // Node runtime: more reliable for OpenAI streaming than Edge (avoids timeout/parsing issues)
 export const runtime = "nodejs";
@@ -89,8 +95,23 @@ export async function POST(req: NextRequest) {
   const access = await requireAccessOrCredit(req);
   if (access instanceof NextResponse) return access;
 
+  const historyText = (body.history ?? []).map((h) => h.content).join("\n");
+  const hits = scanTextForProhibited(
+    `${body.message}\n${historyText}\n${body.document_text ?? ""}`
+  );
+  if (hits.length > 0) {
+    return NextResponse.json(
+      {
+        error: "prohibited_or_sensitive_input",
+        reasons: hits,
+        message: SYNTHETIC_ONLY_MESSAGE,
+      },
+      { status: 400 }
+    );
+  }
+
   const apiKey = getOpenAIApiKey();
-  const model = getOpenAIModel("gpt-4o");
+  const model = resolveChatModel().model || CHAT_DEFAULT_MODEL;
 
   if (!apiKey) {
     return NextResponse.json(
@@ -119,7 +140,8 @@ export async function POST(req: NextRequest) {
         sentFinal = true;
         let finalText: string;
         if (text.trim()) {
-          finalText = text.endsWith(DISCLAIMER) ? text.trim() : `${text.trim()}\n\n${DISCLAIMER}`;
+          const safe = sanitizeModelOutputForUser(text);
+          finalText = safe.endsWith(DISCLAIMER) ? safe.trim() : `${safe.trim()}\n\n${DISCLAIMER}`;
         } else {
           finalText = "No text received from OpenAI stream. Check OPENAI_API_KEY, OPENAI_MODEL, and Vercel function duration (Settings → Functions).\n\n" + DISCLAIMER;
         }

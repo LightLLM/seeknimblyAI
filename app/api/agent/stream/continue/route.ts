@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { getOpenAIApiKey } from "@/lib/openai";
+import { CHAT_DEFAULT_MODEL, resolveChatModel } from "@/lib/ai/chatModel";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgentSystemPrompt, type AgentParams } from "@/lib/agent-prompts";
 import { AGENT_TOOLS, executeTool, toolRequiresApproval } from "@/lib/agent-tools";
 import { requireAccessOnly } from "@/lib/requireAccess";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -98,7 +100,7 @@ export async function POST(req: NextRequest) {
   if (access instanceof NextResponse) return access;
 
   const apiKey = getOpenAIApiKey();
-  const model = getOpenAIModel("gpt-4o");
+  const model = resolveChatModel().model || CHAT_DEFAULT_MODEL;
 
   if (!apiKey) {
     return NextResponse.json(
@@ -155,7 +157,8 @@ export async function POST(req: NextRequest) {
       const sendDone = (text: string) => {
         if (sentFinal) return;
         sentFinal = true;
-        ctrl.enqueue(encoder.encode(streamLine({ type: "done", text: text.trim() || "Done." })));
+        const safe = sanitizeModelOutputForUser(text.trim() || "Done.");
+        ctrl.enqueue(encoder.encode(streamLine({ type: "done", text: safe })));
       };
       const sendError = (error: string) => {
         if (sentFinal) return;

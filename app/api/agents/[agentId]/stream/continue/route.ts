@@ -9,7 +9,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { z } from "zod";
-import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
+import { getOpenAIApiKey } from "@/lib/openai";
+import { CHAT_DEFAULT_MODEL, resolveChatModel } from "@/lib/ai/chatModel";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgent } from "@/lib/agents/registry";
 import { toolByName } from "@/lib/agents/types";
@@ -21,6 +22,7 @@ import {
   type StreamEvent,
 } from "@/lib/agents/runtime";
 import { requireAccessOnly } from "@/lib/requireAccess";
+import { sanitizeModelOutputForUser } from "@/lib/security/outputGuardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -73,7 +75,7 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
   if (!apiKey) return NextResponse.json({ error: "OpenAI API key not configured." }, { status: 500 });
   record(key);
 
-  const model = getOpenAIModel("gpt-4o");
+  const model = resolveChatModel().model || CHAT_DEFAULT_MODEL;
   const openai = new OpenAI({ apiKey });
   const messages: ChatMessage[] = decoded.messages;
 
@@ -83,8 +85,10 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
       let closed = false;
       const emit = (ev: StreamEvent) => {
         if (closed) return;
-        controller.enqueue(encoder.encode(streamLine(ev)));
-        if (ev.type === "done" || ev.type === "error" || ev.type === "pending_tool_calls") closed = true;
+        const out: StreamEvent =
+          ev.type === "done" ? { ...ev, text: sanitizeModelOutputForUser(ev.text) } : ev;
+        controller.enqueue(encoder.encode(streamLine(out)));
+        if (out.type === "done" || out.type === "error" || out.type === "pending_tool_calls") closed = true;
       };
       try {
         for (const decision of body.decisions) {
