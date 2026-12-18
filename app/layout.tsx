@@ -3,8 +3,9 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Seeknimbly HR — North America Compliance",
-  description: "HR compliance chat assistant for North America (CA/US/NA)",
+  title: "Seeknimbly AI — HR operations on autopilot",
+  description:
+    "AI-powered HR for payroll, compliance, and benefits across the US and Canada. Start with 1,000 free credits — no card required.",
 };
 
 export default function RootLayout({

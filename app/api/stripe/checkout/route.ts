@@ -34,9 +34,7 @@ export async function POST(req: NextRequest) {
           quantity: 1,
         },
       ],
-      subscription_data: {
-        trial_period_days: 15,
-      },
+      // Free testing uses 1,000 credits (no card). Checkout starts paid access to extend usage.
       success_url: `${baseUrl}/app?checkout=success`,
       cancel_url: `${baseUrl}/app?checkout=cancelled`,
     });

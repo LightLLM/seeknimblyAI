@@ -4,10 +4,13 @@ import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChatPage } from "../ChatPage";
+import { FREE_TRIAL_CREDITS } from "@/lib/credits-constants";
 
 type SubState = {
   subscription: { status: string; trial_end: string | null; current_period_end: string | null; has_customer: boolean } | null;
   canAccess: boolean;
+  credits_remaining?: number;
+  access_reason?: string;
 } | null;
 
 export default function AppPage() {
@@ -27,11 +30,18 @@ export default function AppPage() {
     if (status !== "authenticated" || !session) return;
     fetch("/api/subscription")
       .then((r) => r.json())
-      .then((data) => setSubState({ subscription: data.subscription, canAccess: data.canAccess ?? false }))
+      .then((data) =>
+        setSubState({
+          subscription: data.subscription,
+          canAccess: data.canAccess ?? false,
+          credits_remaining: data.credits_remaining,
+          access_reason: data.access_reason,
+        })
+      )
       .catch(() => setSubState({ subscription: null, canAccess: false }));
   }, [status, session]);
 
-  async function handleStartTrial() {
+  async function handleStartPaid() {
     setCheckoutLoading(true);
     try {
       const res = await fetch("/api/stripe/checkout", { method: "POST" });
@@ -69,27 +79,31 @@ export default function AppPage() {
 
   const loadingSub = subState === null;
   const canAccess = subState?.canAccess ?? false;
+  const credits = subState?.credits_remaining;
+  const exhausted = subState?.access_reason === "exhausted" || (!canAccess && subState?.access_reason !== "none");
 
   if (!loadingSub && !canAccess) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--bg)] px-4">
         <div className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
           <h1 className="text-[22px] font-semibold text-[var(--text)] mb-2">
-            Start your 15-day free trial
+            {exhausted ? "Free credits used up" : "Complete your free trial setup"}
           </h1>
           <p className="text-[15px] text-[var(--text-secondary)] mb-6">
-            Add a payment method to unlock Seeknimbly HR. You won’t be charged during the trial. Cancel anytime within 15 days with no charge.
+            {exhausted
+              ? `You've used your ${FREE_TRIAL_CREDITS.toLocaleString()} free credits. Add a payment method to extend credits and keep using Seeknimbly AI.`
+              : "Verify your corporate email from the landing page to unlock free testing credits. Once those are used, you can add a card to continue."}
           </p>
           <button
             type="button"
-            onClick={handleStartTrial}
+            onClick={handleStartPaid}
             disabled={checkoutLoading}
             className="w-full h-12 rounded-[var(--radius-lg)] bg-[var(--accent)] text-white text-[15px] font-medium hover:bg-[var(--accent-hover)] disabled:opacity-50"
           >
-            {checkoutLoading ? "Redirecting…" : "Continue to payment setup"}
+            {checkoutLoading ? "Redirecting…" : "Add payment method"}
           </button>
           <p className="mt-4 text-[12px] text-[var(--text-tertiary)]">
-            Cancel anytime from Billing after you sign up.
+            Paid plans unlock continued access after free credits. Manage billing anytime.
           </p>
           <button
             type="button"
@@ -106,7 +120,17 @@ export default function AppPage() {
   return (
     <div className="flex flex-col min-h-screen">
       <header className="shrink-0 flex items-center justify-between h-12 px-4 border-b border-[var(--border)] bg-[var(--surface)]">
-        <span className="text-[13px] font-medium text-[var(--text)]">Seeknimbly HR</span>
+        <div className="flex items-center gap-3">
+          <span className="text-[13px] font-medium text-[var(--text)]">Seeknimbly AI</span>
+          {typeof credits === "number" && subState?.access_reason === "credits" && (
+            <span className="text-[12px] text-[var(--text-tertiary)]">
+              {credits.toLocaleString()} free credits left
+            </span>
+          )}
+          {subState?.access_reason === "paid" && (
+            <span className="text-[12px] text-[var(--text-tertiary)]">Paid plan</span>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           {subState?.subscription?.has_customer && (
             <button

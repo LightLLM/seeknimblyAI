@@ -20,6 +20,7 @@ import {
   type ChatMessage,
   type StreamEvent,
 } from "@/lib/agents/runtime";
+import { requireAccessOnly } from "@/lib/requireAccess";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -59,6 +60,9 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
     const message = e instanceof z.ZodError ? e.errors.map((x) => x.message).join("; ") : "Invalid request body";
     return NextResponse.json({ error: message }, { status: 400 });
   }
+
+  const access = await requireAccessOnly(req);
+  if (access instanceof NextResponse) return access;
 
   const decoded = decodeContinuation(body.continuation);
   if (!decoded || decoded.agentId !== agent.id) {

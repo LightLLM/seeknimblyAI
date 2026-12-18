@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { upsertTrialAccount } from "@/lib/credits";
 
 const handler = NextAuth({
   providers: [
@@ -19,7 +20,7 @@ const handler = NextAuth({
             const supabase = getSupabaseAdmin();
             const { data: row, error: fetchError } = await supabase
               .from("trial_signups")
-              .select("id, email, company_name")
+              .select("id, email, company_name, phone")
               .eq("token", credentials.token)
               .is("used_at", null)
               .gt("token_expires_at", new Date().toISOString())
@@ -33,6 +34,12 @@ const handler = NextAuth({
               .eq("id", row.id);
 
             if (updateError) return null;
+
+            await upsertTrialAccount({
+              email: row.email as string,
+              company_name: (row.company_name as string) || null,
+              phone: (row.phone as string) || null,
+            });
 
             const name = (row.company_name as string) || (row.email as string).split("@")[0];
             return {

@@ -1,0 +1,15 @@
+-- Run in Supabase SQL editor. Free-trial accounts with 1,000 credits (no card until exhausted).
+
+create table if not exists public.accounts (
+  email text primary key,
+  company_name text,
+  phone text,
+  credits_remaining integer not null default 1000,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_accounts_credits on public.accounts (credits_remaining);
+
+-- Extend trial_signups with phone for corporate capture.
+alter table public.trial_signups add column if not exists phone text;

@@ -7,6 +7,10 @@ jest.mock("@/lib/rateLimit", () => ({
   rateLimitKey: jest.fn((_ip: string, route: string) => `key:${route}`),
 }));
 
+jest.mock("@/lib/requireAccess", () => ({
+  requireAccessOrCredit: jest.fn(async () => ({ email: "test@acme.com", credits_remaining: 999 })),
+}));
+
 const LONG_CONTENT = "x".repeat(8001);
 
 function buildRequest(body: unknown): NextRequest {

@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { corporateEmailErrorMessage, isCorporateEmail } from "@/lib/corporateEmail";
+import { FREE_TRIAL_CREDITS } from "@/lib/credits";
 import { Resend } from "resend";
 import crypto from "crypto";
 
 const BODY_SCHEMA = z.object({
   email: z.string().email("Invalid email address"),
-  company_name: z.string().max(200).optional(),
+  company_name: z.string().min(1, "Organization name is required").max(200),
+  phone: z
+    .string()
+    .min(7, "Phone number is required")
+    .max(40, "Phone number is too long")
+    .regex(/^[+\d][\d\s().-]{6,}$/, "Enter a valid phone number"),
 });
 
 export async function POST(req: NextRequest) {
@@ -17,6 +24,11 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const message = e instanceof z.ZodError ? e.errors.map((x) => x.message).join("; ") : "Invalid request";
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  const email = body.email.trim().toLowerCase();
+  if (!isCorporateEmail(email)) {
+    return NextResponse.json({ error: corporateEmailErrorMessage() }, { status: 400 });
   }
 
   const resendKey = process.env.RESEND_API_KEY;
@@ -32,12 +44,15 @@ export async function POST(req: NextRequest) {
 
   const token = crypto.randomBytes(32).toString("hex");
   const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const companyName = body.company_name.trim();
+  const phone = body.phone.trim();
 
   try {
     const supabase = getSupabaseAdmin();
     const { error: insertError } = await supabase.from("trial_signups").insert({
-      email: body.email.trim().toLowerCase(),
-      company_name: body.company_name?.trim() || null,
+      email,
+      company_name: companyName,
+      phone,
       token,
       token_expires_at: tokenExpiresAt.toISOString(),
     });
@@ -53,15 +68,17 @@ export async function POST(req: NextRequest) {
     const resend = new Resend(resendKey);
     const { error: sendError } = await resend.emails.send({
       from,
-      to: body.email.trim(),
-      subject: "Start your Seeknimbly trial",
+      to: email,
+      subject: "Verify your Seeknimbly AI corporate email",
       html: `
         <p>Hi,</p>
-        <p>Click the link below to start your free trial of Seeknimbly HR:</p>
-        <p><a href="${magicLink}" style="color: #0a84ff;">${magicLink}</a></p>
-        <p>This link expires in 24 hours and can only be used once.</p>
+        <p>Confirm your corporate email to unlock <strong>${FREE_TRIAL_CREDITS.toLocaleString()} free credits</strong> and start testing Seeknimbly AI.</p>
+        <p><strong>Organization:</strong> ${companyName}<br/><strong>Phone:</strong> ${phone}</p>
+        <p><a href="${magicLink}" style="color: #0F3D2E; font-weight: 600;">Verify email &amp; start testing →</a></p>
+        <p style="color:#666;font-size:13px;">Or paste this link: ${magicLink}</p>
+        <p>This link expires in 24 hours and can only be used once. No credit card required until your free credits are used.</p>
         <p>If you didn’t request this, you can ignore this email.</p>
-        <p>— Seeknimbly</p>
+        <p>— Seeknimbly AI</p>
       `,
     });
 
@@ -78,5 +95,5 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, credits: FREE_TRIAL_CREDITS });
 }

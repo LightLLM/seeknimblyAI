@@ -10,6 +10,7 @@ import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgent } from "@/lib/agents/registry";
 import { runAgentLoop, type ChatMessage, type StreamEvent } from "@/lib/agents/runtime";
+import { requireAccessOrCredit } from "@/lib/requireAccess";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -51,6 +52,9 @@ export async function POST(req: NextRequest, { params }: { params: { agentId: st
     const message = e instanceof z.ZodError ? e.errors.map((x) => x.message).join("; ") : "Invalid request body";
     return NextResponse.json({ error: message }, { status: 400 });
   }
+
+  const access = await requireAccessOrCredit(req);
+  if (access instanceof NextResponse) return access;
 
   const apiKey = getOpenAIApiKey();
   if (!apiKey) {

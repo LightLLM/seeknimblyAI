@@ -4,6 +4,7 @@ create table if not exists public.trial_signups (
   id uuid primary key default gen_random_uuid(),
   email text not null,
   company_name text,
+  phone text,
   token text not null unique,
   token_expires_at timestamptz not null,
   used_at timestamptz,

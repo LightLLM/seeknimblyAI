@@ -1,6 +1,10 @@
 import { POST } from "@/app/api/agent/stream/continue/route";
 import { NextRequest } from "next/server";
 
+jest.mock("@/lib/requireAccess", () => ({
+  requireAccessOnly: jest.fn(async () => ({ email: "test@acme.com", credits_remaining: 999 })),
+}));
+
 const origEnv = process.env;
 
 function buildRequest(body: unknown): NextRequest {

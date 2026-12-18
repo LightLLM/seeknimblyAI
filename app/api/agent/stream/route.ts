@@ -5,6 +5,7 @@ import { getOpenAIApiKey, getOpenAIModel } from "@/lib/openai";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
 import { getAgentSystemPrompt, type AgentParams } from "@/lib/agent-prompts";
 import { AGENT_TOOLS, executeTool, toolRequiresApproval } from "@/lib/agent-tools";
+import { requireAccessOrCredit } from "@/lib/requireAccess";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -80,6 +81,9 @@ export async function POST(req: NextRequest) {
     const message = e instanceof z.ZodError ? e.errors.map((x) => x.message).join("; ") : "Invalid request body";
     return NextResponse.json({ error: message }, { status: 400 });
   }
+
+  const access = await requireAccessOrCredit(req);
+  if (access instanceof NextResponse) return access;
 
   const apiKey = getOpenAIApiKey();
   const model = getOpenAIModel("gpt-4o");
