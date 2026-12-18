@@ -12,6 +12,13 @@ describe("openai", () => {
   });
 
   describe("getOpenAIApiKey", () => {
+    beforeEach(() => {
+      delete process.env.AI_PROVIDER;
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.OPENROUTER_API_KEY;
+      delete process.env.AZURE_OPENAI_API_KEY;
+    });
+
     it("returns null when OPENAI_API_KEY is missing", () => {
       delete process.env.OPENAI_API_KEY;
       expect(getOpenAIApiKey()).toBe(null);
@@ -39,17 +46,27 @@ describe("openai", () => {
   });
 
   describe("getOpenAIModel", () => {
+    beforeEach(() => {
+      delete process.env.AI_PROVIDER;
+      delete process.env.AI_MODEL;
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.OPENROUTER_API_KEY;
+    });
+
     it("returns default when OPENAI_MODEL is missing", () => {
       delete process.env.OPENAI_MODEL;
+      delete process.env.OPENAI_API_KEY;
       expect(getOpenAIModel("gpt-4o")).toBe("gpt-4o");
     });
 
     it("returns env value when set", () => {
+      process.env.OPENAI_API_KEY = "sk-test";
       process.env.OPENAI_MODEL = "gpt-4o-mini";
       expect(getOpenAIModel("gpt-4o")).toBe("gpt-4o-mini");
     });
 
     it("returns default when OPENAI_MODEL is empty after sanitize", () => {
+      delete process.env.OPENAI_API_KEY;
       process.env.OPENAI_MODEL = "  \n  ";
       expect(getOpenAIModel("gpt-4o")).toBe("gpt-4o");
     });
