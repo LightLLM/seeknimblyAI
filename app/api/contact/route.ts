@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Resend } from "resend";
 import { check, record, rateLimitKey } from "@/lib/rateLimit";
+import { escapeHtml, mapResendSendError } from "@/lib/resendErrors";
 
 const CONTACT_TO = "hello@seeknimbly.ai";
 
@@ -19,14 +20,6 @@ function getClientIp(req: NextRequest): string {
     if (first) return first;
   }
   return "unknown";
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 export async function POST(req: NextRequest) {
@@ -95,10 +88,11 @@ export async function POST(req: NextRequest) {
       });
 
       if (sendError) {
-        return NextResponse.json(
-          { error: "Something went wrong sending your message. Please try again." },
-          { status: 500 }
-        );
+        console.error("[api/contact] Resend send failed", {
+          name: sendError.name,
+          message: sendError.message,
+        });
+        return NextResponse.json({ error: mapResendSendError(sendError) }, { status: 500 });
       }
     } catch {
       return NextResponse.json(
