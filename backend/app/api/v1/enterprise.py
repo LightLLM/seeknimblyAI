@@ -19,6 +19,11 @@ from app.schemas.answers import NimbleQueryRequest
 from app.schemas.scenarios import ScenarioGenerateRequest
 from packages.agent_manifest.schema import DeploymentLevel, RevocationStatus
 from packages.authorization.policy import PolicyRequest
+from packages.compliance.eu_ai_act import assess_intended_purpose
+from packages.compliance.gdpr import (
+    assert_no_special_category_in_model_payload,
+    record_of_processing,
+)
 from packages.data_classification.levels import filter_fields
 
 router = APIRouter(tags=["enterprise"])
@@ -47,13 +52,17 @@ class ApprovalDecisionBody(BaseModel):
     reviewer_role: str
 
 
+def _tenant_can_access_manifest(tenant: TenantDep, manifest_tenant_id: str) -> bool:
+    if manifest_tenant_id == tenant.tenant_id:
+        return True
+    # Platform admins only may inspect other tenants — never implicit demo bleed.
+    return "PLATFORM_ADMIN" in tenant.roles
+
+
 @router.get("/agents")
 async def list_agents(tenant: TenantDep):
     rt = get_runtime()
-    # Demo seed uses demo-tenant; also show caller's tenant manifests.
     items = rt.manifests.list_for_tenant(tenant.tenant_id)
-    if tenant.tenant_id != "demo-tenant":
-        items = items + rt.manifests.list_for_tenant("demo-tenant")
     return [m.model_dump(mode="json") for m in items]
 
 
@@ -63,7 +72,7 @@ async def get_manifest(agent_id: str, tenant: TenantDep, version: str = "1.0.0")
     manifest, issues = rt.manifests.verify(agent_id, version)
     if not manifest:
         raise HTTPException(404, "manifest_not_found")
-    if manifest.tenant_id not in {tenant.tenant_id, "demo-tenant"}:
+    if not _tenant_can_access_manifest(tenant, manifest.tenant_id):
         raise HTTPException(404, "manifest_not_found")
     return {"manifest": manifest.model_dump(mode="json"), "verification_issues": issues}
 
@@ -179,6 +188,27 @@ async def evaluate_agent(agent_id: str, tenant: TenantDep):
 
 @router.post("/deployments/request")
 async def deployments_request(body: DeploymentRequestBody, tenant: TenantDep):
+    rt = get_runtime()
+    manifest = rt.manifests.get(body.agent_id, body.agent_version)
+    if not manifest or not _tenant_can_access_manifest(tenant, manifest.tenant_id):
+        raise HTTPException(404, "manifest_not_found")
+
+    purpose = assess_intended_purpose(manifest.intended_purpose)
+    if body.target_level.value.startswith("L") and int(body.target_level.value[1]) >= 3:
+        if not purpose.production_allowed:
+            raise HTTPException(
+                403,
+                {
+                    "allowed": False,
+                    "reasons": ["eu_ai_act_production_blocked"] + purpose.reasons,
+                    "assessment": {
+                        "risk_band": purpose.risk_band.value,
+                        "legal_review_required": purpose.legal_review_required,
+                        "note": purpose.note,
+                    },
+                },
+            )
+
     result = request_promotion(
         PromotionRequest(
             agent_id=body.agent_id,
@@ -403,14 +433,106 @@ async def reject(approval_id: str, body: ApprovalDecisionBody, tenant: TenantDep
     return asdict_approval(record)
 
 
+class ExecuteApprovedBody(BaseModel):
+    approval_id: str
+    arguments: dict
+    target_system: str
+    target_resource: str
+    recipient: str | None = None
+
+
+@router.post("/executions/approved")
+async def execute_approved(body: ExecuteApprovedBody, tenant: TenantDep):
+    """Bind execution to a single-use approval; reject arg/recipient/target swaps."""
+    rt = get_runtime()
+    if not rt.production_writes_enabled:
+        raise HTTPException(
+            403,
+            {
+                "error": "production_writes_disabled",
+                "message": "Production writes remain disabled until founder authorization.",
+            },
+        )
+    record = rt.approvals.get(body.approval_id)
+    if not record or record.tenant_id != tenant.tenant_id:
+        raise HTTPException(404, "approval_not_found")
+    if record.decision != "APPROVED":
+        raise HTTPException(403, "approval_not_approved")
+    if record.used:
+        raise HTTPException(409, "approval_already_used")
+    if datetime.fromisoformat(record.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(410, "approval_expired")
+
+    arg_hash = hashlib.sha256(
+        json.dumps(body.arguments, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    if arg_hash != record.canonical_arguments_hash:
+        rt.append_audit(
+            event_type="security.approval_argument_mismatch",
+            tenant_id=tenant.tenant_id,
+            actor_id=tenant.account_id,
+            result_status="denied",
+            approval_reference=record.approval_id,
+        )
+        raise HTTPException(403, "approval_argument_mismatch")
+    if body.target_system != record.target_system or body.target_resource != record.target_resource:
+        raise HTTPException(403, "approval_target_mismatch")
+    if body.recipient != record.recipient:
+        raise HTTPException(403, "approval_recipient_mismatch")
+
+    special = assert_no_special_category_in_model_payload(list(body.arguments.keys()))
+    if special:
+        raise HTTPException(403, {"error": "special_category_blocked", "fields": special})
+
+    connector = rt.connectors.get(body.target_system)
+    if not connector:
+        raise HTTPException(404, "connector_not_found")
+    result = await connector.execute_approved_write(
+        body.target_resource, body.arguments, record.execution_grant_id or ""
+    )
+    record.used = True
+    rt.append_audit(
+        event_type="execution.approved",
+        tenant_id=tenant.tenant_id,
+        actor_id=tenant.account_id,
+        result_status="ok" if result.ok else "failed",
+        approval_reference=record.approval_id,
+        sanitized_arguments={"keys": list(body.arguments.keys())},
+    )
+    return {"result": result.__dict__, "approval_consumed": True}
+
+
+@router.get("/compliance/gdpr/ropa")
+async def gdpr_ropa(tenant: TenantDep):
+    _ = tenant
+    records = record_of_processing()
+    return {
+        "records": [r.__dict__ | {"lawful_basis": r.lawful_basis.value} for r in records],
+        "certification_claim": False,
+        "note": "Engineering ROPA draft only — not GDPR certification.",
+    }
+
+
+@router.post("/compliance/eu-ai-act/assess")
+async def eu_ai_act_assess(purpose: str, tenant: TenantDep):
+    _ = tenant
+    assessment = assess_intended_purpose(purpose)
+    return {
+        "purpose": assessment.purpose,
+        "risk_band": assessment.risk_band.value,
+        "production_allowed": assessment.production_allowed,
+        "reasons": assessment.reasons,
+        "human_oversight_required": assessment.human_oversight_required,
+        "legal_review_required": assessment.legal_review_required,
+        "note": assessment.note,
+        "certification_claim": False,
+    }
+
+
 @router.get("/audit/events")
 async def audit_events(tenant: TenantDep):
     rt = get_runtime()
-    return [
-        e.__dict__
-        for e in rt.audit_events
-        if e.tenant_id in {tenant.tenant_id, "demo-tenant"}
-    ][-100:]
+    return [e.__dict__ for e in rt.audit_events if e.tenant_id == tenant.tenant_id][-100:]
 
 
 @router.get("/security/incidents")
@@ -422,7 +544,11 @@ async def security_incidents(tenant: TenantDep):
 @router.get("/runs/{run_id}")
 async def get_run(run_id: str, tenant: TenantDep):
     rt = get_runtime()
-    events = [e.__dict__ for e in rt.audit_events if e.run_id == run_id]
+    events = [
+        e.__dict__
+        for e in rt.audit_events
+        if e.run_id == run_id and e.tenant_id == tenant.tenant_id
+    ]
     if not events:
         raise HTTPException(404, "run_not_found")
     return {"run_id": run_id, "events": events}

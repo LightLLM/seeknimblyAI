@@ -120,7 +120,11 @@ def test_promotion_requires_gates():
     )
     assert res.status_code == 403
     reasons = res.json()["detail"]["reasons"]
-    assert "cannot_skip_maturity_levels" in reasons or "privacy_review_required" in reasons
+    assert (
+        "cannot_skip_maturity_levels" in reasons
+        or "privacy_review_required" in reasons
+        or "eu_ai_act_production_blocked" in reasons
+    )
 
 
 def test_approval_replay_rejected():
