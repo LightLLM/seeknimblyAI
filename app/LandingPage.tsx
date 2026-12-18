@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FREE_TRIAL_CREDITS } from "@/lib/credits-constants";
+import { PLANS as PRICING_PLANS } from "@/lib/plans";
 
 const GOOGLE_FONTS = `
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,800;1,9..144,500;1,9..144,700&family=Manrope:wght@400;500;600;700&display=swap');
@@ -96,25 +97,6 @@ const STEPS = [
   { n: "04", title: "Execute", desc: "Confirm and we complete the work with a full audit trail." },
 ];
 
-const PLANS = [
-  {
-    name: "Starter",
-    price: "$799",
-    period: "/mo",
-    desc: "For seed-stage teams getting HR off the founder’s plate.",
-    features: ["Up to 25 employees", "US + Canada coverage", "1,000 free credits to start", "Payroll + compliance", "Email support"],
-    highlight: false,
-  },
-  {
-    name: "Growth",
-    price: "$1,999",
-    period: "/mo",
-    desc: "For scaling companies that need proactive AI + human oversight.",
-    features: ["Up to 100 employees", "Proactive compliance agent", "Benefits administration", "Priority support", "Board-ready reports"],
-    highlight: true,
-  },
-];
-
 const LOGOS = ["Rippling", "BambooHR", "ADP", "Deel", "Gusto", "Workday"];
 
 const LANDING_CSS = `
@@ -183,6 +165,7 @@ export function LandingPage() {
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [localMagicLink, setLocalMagicLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -205,13 +188,14 @@ export function LandingPage() {
           phone: phone.trim(),
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         setError(data?.error ?? "Something went wrong. Please try again.");
         setLoading(false);
         return;
       }
       setSubmitted(true);
+      setLocalMagicLink(typeof data?.magic_link === "string" ? data.magic_link : null);
       setTrialOpen(false);
       setEmail("");
       setCompanyName("");
@@ -371,9 +355,18 @@ export function LandingPage() {
               </a>
             </div>
             {submitted && (
-              <p role="status" style={{ fontSize: 14, color: C.secondary, fontWeight: 600 }}>
-                Check your corporate inbox to verify your email and unlock your credits.
-              </p>
+              <div role="status" style={{ fontSize: 14, color: C.secondary, fontWeight: 600 }}>
+                {localMagicLink ? (
+                  <>
+                    <p style={{ marginBottom: 8 }}>Local trial mode — open this link to verify your email:</p>
+                    <a href={localMagicLink} style={{ color: C.primary, wordBreak: "break-all", fontWeight: 600 }}>
+                      {localMagicLink}
+                    </a>
+                  </>
+                ) : (
+                  <p>Check your corporate inbox to verify your email and unlock your credits.</p>
+                )}
+              </div>
             )}
           </div>
           <div style={{ animation: "fadeUp 0.8s ease 0.12s both" }}>
@@ -523,51 +516,76 @@ export function LandingPage() {
           >
             Grow your team. Not your HR overhead.
           </h2>
-          <p style={{ textAlign: "center", color: C.muted, maxWidth: 520, margin: "0 auto 40px", lineHeight: 1.6 }}>
-            Start with {FREE_TRIAL_CREDITS.toLocaleString()} free credits. When you’re ready, pick a plan and add a card to extend.
+          <p style={{ textAlign: "center", color: C.muted, maxWidth: 560, margin: "0 auto 40px", lineHeight: 1.6 }}>
+            Free tier includes {FREE_TRIAL_CREDITS.toLocaleString()} AI agent credits. After that, pick a monthly plan — or contact us for enterprise.
           </p>
-          <div className="sn-pricing" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
-            {PLANS.map((plan) => (
+          <div
+            className="sn-pricing"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: 16,
+            }}
+          >
+            {PRICING_PLANS.map((plan) => (
               <div
-                key={plan.name}
+                key={plan.id}
                 style={{
                   background: plan.highlight ? C.deep : C.white,
                   color: plan.highlight ? C.white : C.ink,
                   borderRadius: 16,
-                  padding: "36px 32px",
+                  padding: "28px 22px",
                   border: plan.highlight ? `1px solid ${C.deep}` : `1px solid ${C.line}`,
                   boxShadow: plan.highlight ? "0 20px 48px rgba(0,34,68,0.22)" : "none",
+                  display: "flex",
+                  flexDirection: "column",
                 }}
               >
-                <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.7, marginBottom: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.7, marginBottom: 10 }}>
                   {plan.name}
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginBottom: 12 }}>
-                  <span style={{ fontFamily: "'Fraunces', serif", fontSize: 48, fontWeight: 700 }}>{plan.price}</span>
-                  <span style={{ fontSize: 15, opacity: 0.7 }}>{plan.period}</span>
+                  <span style={{ fontFamily: "'Fraunces', serif", fontSize: 36, fontWeight: 700 }}>{plan.priceLabel}</span>
+                  <span style={{ fontSize: 14, opacity: 0.7 }}>{plan.period}</span>
                 </div>
-                <p style={{ fontSize: 14, lineHeight: 1.55, opacity: 0.85, marginBottom: 24 }}>{plan.desc}</p>
-                <ul style={{ listStyle: "none", padding: 0, margin: "0 0 28px", display: "grid", gap: 10 }}>
+                <p style={{ fontSize: 13, lineHeight: 1.55, opacity: 0.85, marginBottom: 20 }}>{plan.desc}</p>
+                <ul style={{ listStyle: "none", padding: 0, margin: "0 0 24px", display: "grid", gap: 8, flex: 1 }}>
                   {plan.features.map((f) => (
-                    <li key={f} style={{ fontSize: 14, display: "flex", gap: 8 }}>
+                    <li key={f} style={{ fontSize: 13, display: "flex", gap: 8 }}>
                       <span aria-hidden="true">✓</span> {f}
                     </li>
                   ))}
                 </ul>
-                <button
-                  type="button"
-                  className="sn-btn"
-                  onClick={openTrial}
-                  style={{
-                    ...primaryBtn,
-                    width: "100%",
-                    background: plan.highlight ? C.white : C.secondary,
-                    color: plan.highlight ? C.deep : C.white,
-                    borderColor: plan.highlight ? C.white : C.secondary,
-                  }}
-                >
-                  Get started
-                </button>
+                {plan.id === "enterprise" ? (
+                  <a
+                    href="mailto:hello@seeknimbly.ai?subject=Seeknimbly%20Enterprise"
+                    className="sn-btn"
+                    style={{
+                      ...primaryBtn,
+                      width: "100%",
+                      background: C.white,
+                      color: C.deep,
+                      borderColor: C.line,
+                    }}
+                  >
+                    {plan.cta}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="sn-btn sn-btn-primary"
+                    onClick={openTrial}
+                    style={{
+                      ...primaryBtn,
+                      width: "100%",
+                      background: plan.highlight ? C.white : C.secondary,
+                      color: plan.highlight ? C.deep : C.white,
+                      borderColor: plan.highlight ? C.white : C.secondary,
+                    }}
+                  >
+                    {plan.cta}
+                  </button>
+                )}
               </div>
             ))}
           </div>

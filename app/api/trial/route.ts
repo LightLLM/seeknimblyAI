@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getSupabaseAdmin } from "@/lib/supabase";
 import { corporateEmailErrorMessage, isCorporateEmail } from "@/lib/corporateEmail";
 import { FREE_TRIAL_CREDITS } from "@/lib/credits";
+import { insertTrialSignup, isLocalTrialMode } from "@/lib/trialStore";
 import { Resend } from "resend";
 import crypto from "crypto";
 
@@ -34,8 +34,9 @@ export async function POST(req: NextRequest) {
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM ?? "onboarding@resend.dev";
   const baseUrl = process.env.NEXTAUTH_URL ?? process.env.SITE_URL ?? "http://localhost:3000";
+  const localMode = isLocalTrialMode();
 
-  if (!resendKey) {
+  if (!resendKey && !localMode) {
     return NextResponse.json(
       { error: "Server configuration error: email not configured." },
       { status: 500 }
@@ -46,10 +47,10 @@ export async function POST(req: NextRequest) {
   const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const companyName = body.company_name.trim();
   const phone = body.phone.trim();
+  const magicLink = `${baseUrl}/auth/verify?token=${token}`;
 
   try {
-    const supabase = getSupabaseAdmin();
-    const { error: insertError } = await supabase.from("trial_signups").insert({
+    await insertTrialSignup({
       email,
       company_name: companyName,
       phone,
@@ -57,42 +58,47 @@ export async function POST(req: NextRequest) {
       token_expires_at: tokenExpiresAt.toISOString(),
     });
 
-    if (insertError) {
-      return NextResponse.json(
-        { error: "Something went wrong. Please try again." },
-        { status: 500 }
-      );
-    }
+    if (resendKey) {
+      const resend = new Resend(resendKey);
+      const { error: sendError } = await resend.emails.send({
+        from,
+        to: email,
+        subject: "Verify your Seeknimbly AI corporate email",
+        html: `
+          <p>Hi,</p>
+          <p>Confirm your corporate email to unlock <strong>${FREE_TRIAL_CREDITS.toLocaleString()} free credits</strong> and start testing Seeknimbly AI.</p>
+          <p><strong>Organization:</strong> ${companyName}<br/><strong>Phone:</strong> ${phone}</p>
+          <p><a href="${magicLink}" style="color: #0056B3; font-weight: 600;">Verify email &amp; start testing →</a></p>
+          <p style="color:#666;font-size:13px;">Or paste this link: ${magicLink}</p>
+          <p>This link expires in 24 hours and can only be used once. No credit card required until your free credits are used.</p>
+          <p>If you didn’t request this, you can ignore this email.</p>
+          <p>— Seeknimbly AI</p>
+        `,
+      });
 
-    const magicLink = `${baseUrl}/auth/verify?token=${token}`;
-    const resend = new Resend(resendKey);
-    const { error: sendError } = await resend.emails.send({
-      from,
-      to: email,
-      subject: "Verify your Seeknimbly AI corporate email",
-      html: `
-        <p>Hi,</p>
-        <p>Confirm your corporate email to unlock <strong>${FREE_TRIAL_CREDITS.toLocaleString()} free credits</strong> and start testing Seeknimbly AI.</p>
-        <p><strong>Organization:</strong> ${companyName}<br/><strong>Phone:</strong> ${phone}</p>
-        <p><a href="${magicLink}" style="color: #0056B3; font-weight: 600;">Verify email &amp; start testing →</a></p>
-        <p style="color:#666;font-size:13px;">Or paste this link: ${magicLink}</p>
-        <p>This link expires in 24 hours and can only be used once. No credit card required until your free credits are used.</p>
-        <p>If you didn’t request this, you can ignore this email.</p>
-        <p>— Seeknimbly AI</p>
-      `,
-    });
-
-    if (sendError) {
-      return NextResponse.json(
-        { error: "Something went wrong sending the email. Please try again." },
-        { status: 500 }
-      );
+      if (sendError) {
+        return NextResponse.json(
+          { error: "Something went wrong sending the email. Please try again." },
+          { status: 500 }
+        );
+      }
     }
   } catch {
     return NextResponse.json(
       { error: "Something went wrong. Please try again." },
       { status: 500 }
     );
+  }
+
+  // Local/demo: return magic link so the workflow can be tested without Resend.
+  if (localMode && !resendKey) {
+    return NextResponse.json({
+      ok: true,
+      credits: FREE_TRIAL_CREDITS,
+      local_mode: true,
+      magic_link: magicLink,
+      message: "Local trial mode: open the magic link to verify your email and unlock the backend.",
+    });
   }
 
   return NextResponse.json({ ok: true, credits: FREE_TRIAL_CREDITS });

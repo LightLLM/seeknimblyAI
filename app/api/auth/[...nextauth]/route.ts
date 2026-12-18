@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { getSupabaseAdmin } from "@/lib/supabase";
 import { upsertTrialAccount } from "@/lib/credits";
+import { consumeTrialToken } from "@/lib/trialStore";
 
 const handler = NextAuth({
   providers: [
@@ -17,35 +17,20 @@ const handler = NextAuth({
 
         if (credentials.token && typeof credentials.token === "string") {
           try {
-            const supabase = getSupabaseAdmin();
-            const { data: row, error: fetchError } = await supabase
-              .from("trial_signups")
-              .select("id, email, company_name, phone")
-              .eq("token", credentials.token)
-              .is("used_at", null)
-              .gt("token_expires_at", new Date().toISOString())
-              .single();
-
-            if (fetchError || !row) return null;
-
-            const { error: updateError } = await supabase
-              .from("trial_signups")
-              .update({ used_at: new Date().toISOString() })
-              .eq("id", row.id);
-
-            if (updateError) return null;
+            const row = await consumeTrialToken(credentials.token);
+            if (!row) return null;
 
             await upsertTrialAccount({
-              email: row.email as string,
-              company_name: (row.company_name as string) || null,
-              phone: (row.phone as string) || null,
+              email: row.email,
+              company_name: row.company_name,
+              phone: row.phone,
             });
 
-            const name = (row.company_name as string) || (row.email as string).split("@")[0];
+            const name = row.company_name || row.email.split("@")[0];
             return {
               id: String(row.id),
-              email: row.email as string,
-              name: name || (row.email as string).split("@")[0],
+              email: row.email,
+              name: name || row.email.split("@")[0],
             };
           } catch {
             return null;
