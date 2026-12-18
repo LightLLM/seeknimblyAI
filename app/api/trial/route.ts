@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
       const safeLast = escapeHtml(lastName);
       const safeCompany = escapeHtml(companyName);
       const safePhone = escapeHtml(phone);
-      const { data, error: sendError } = await resend.emails.send({
+      const { error: sendError } = await resend.emails.send({
         from,
         to: email,
         subject: "Verify your Seeknimbly AI corporate email",
@@ -104,7 +104,6 @@ export async function POST(req: NextRequest) {
           statusCode,
           from,
           toDomain: email.split("@")[1],
-          id: data?.id,
         });
         return NextResponse.json({ error: mapResendSendError(sendError) }, { status: 500 });
       }
